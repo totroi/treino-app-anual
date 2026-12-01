@@ -24,6 +24,8 @@ import ExerciseSilhouette from './ExerciseSilhouette';
 import {
   getDisplayExerciseName,
   getCanonicalExerciseKey,
+  getExerciseCompletionKey,
+  isOptionalExercise,
   getRepsPlaceholder,
   parseRestSeconds,
   cleanAdvancedTechnique
@@ -68,8 +70,11 @@ function FocusScreensaverContent({
   }, []);
 
   const rawName = exercise['Exercício'] || '';
+  const isOptional = isOptionalExercise(rawName);
   const displayName = getDisplayExerciseName(rawName);
   const canonicalKey = getCanonicalExerciseKey(rawName);
+  const completionKey = getExerciseCompletionKey(exercise);
+  const legacyCanonicalKey = isOptional ? null : canonicalKey;
   const ordem = String(exercise['Ordem'] || '').trim();
   const showOrdem = Boolean(ordem) && ordem !== '99';
   const muscleSpec = String(exercise['Especificação do grupo muscular'] || '').trim();
@@ -170,7 +175,7 @@ function FocusScreensaverContent({
 
   const handleCompleteInFocus = () => {
     if (onToggleComplete && !isCompleted) {
-      onToggleComplete(canonicalKey, displayName);
+      onToggleComplete(completionKey, displayName, legacyCanonicalKey);
     }
     onExit(true);
   };

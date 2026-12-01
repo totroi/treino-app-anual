@@ -9,6 +9,8 @@ export default function ExerciseCardCompleted({
   displayTitle,
   isOptional,
   canonicalKey,
+  completionKey = null,
+  legacyCanonicalKey = null,
   lastLog,
   todaySetsCount,
   onToggleComplete,
@@ -60,7 +62,7 @@ export default function ExerciseCardCompleted({
           type="button"
           onClick={(e) => {
             e.stopPropagation();
-            onToggleComplete(canonicalKey);
+            onToggleComplete(completionKey || canonicalKey, displayTitle, legacyCanonicalKey);
           }}
           aria-label={`Reabrir ${displayTitle}`}
           className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl bg-emerald-900/60 hover:bg-emerald-800 text-emerald-200 hover:text-white border border-emerald-700/60 transition-colors cursor-pointer"

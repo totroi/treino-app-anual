@@ -10,7 +10,12 @@ import {
 import { auditNoBlueLeaks } from './helpers/colorAudit.js';
 import { INITIAL_CSV_DATA } from '../../src/data/fallbackWorkouts.js';
 import { FEMALE_CSV_DATA } from '../../src/data/fallbackWorkoutsFemale.js';
-import { parseCSV, parseRestSeconds } from '../../src/utils/exerciseNormalizer.js';
+import {
+  parseCSV,
+  parseRestSeconds,
+  getExerciseCompletionKey,
+  isExerciseCompleted
+} from '../../src/utils/exerciseNormalizer.js';
 import { detectArchetype } from '../../src/utils/exerciseSilhouetteMap.js';
 import { findGlossaryEntriesForTechnique } from '../../src/utils/glossaryData.js';
 import { detectPwaEnvironment, isRunningStandalone } from '../../src/hooks/usePwaInstall.js';
@@ -455,5 +460,125 @@ test.describe('R1–R8 Enhancements & Methodological Coherence', () => {
     });
     await page.goto('/');
     await expect(page.getByTestId('pwa-install-banner')).toHaveCount(0);
+  });
+
+  test('Completion key isolates mandatory and optional exercises even when sharing canonicalKey, while keeping PR history unified', async ({
+    page
+  }) => {
+    const reqEx = { 'Exercício': 'Rosca Direta (Barra)', Ordem: '1' };
+    const optEx = { 'Exercício': 'OPCIONAL Rosca Direta com Barra Reta', Ordem: '3' };
+
+    expect(getExerciseCompletionKey(reqEx)).toBe('rosca_direta_barra::req::1');
+    expect(getExerciseCompletionKey(optEx)).toBe('rosca_direta_barra::opt::3');
+
+    // Legacy bare canonicalKey only marks mandatory exercise as completed, never optional
+    expect(isExerciseCompleted(reqEx, ['rosca_direta_barra'])).toBe(true);
+    expect(isExerciseCompleted(optEx, ['rosca_direta_barra'])).toBe(false);
+
+    // Instance completion keys are strictly isolated
+    expect(isExerciseCompleted(reqEx, ['rosca_direta_barra::req::1'])).toBe(true);
+    expect(isExerciseCompleted(optEx, ['rosca_direta_barra::req::1'])).toBe(false);
+    expect(isExerciseCompleted(reqEx, ['rosca_direta_barra::opt::3'])).toBe(false);
+    expect(isExerciseCompleted(optEx, ['rosca_direta_barra::opt::3'])).toBe(true);
+
+    // UI test with mocked CSV containing both exercises sharing rosca_direta_barra in Dezembro Treino C
+    const testCsv = [
+      'Mês,Grupo muscular,Especificação do grupo muscular,Treino,Exercício,Séries/Reps,Cadência,Técnica Avançada,Modo de execução,Observação,Descanso,Ordem,Conexão',
+      'Dezembro,Braços,Bíceps,C,Rosca Direta (Barra),4 x 8-12,2-0-2-0,Super-Série,Execução barra,Obs barra,0s no par,1,PAR-1 | Super-Série (1/2)',
+      'Dezembro,Braços,Tríceps,C,Mergulho em Paralelas (Dips),4 x 8-12,2-0-2-0,Super-Série,Execução dips,Obs dips,75s após concluir o par,2,PAR-1 | Super-Série (2/2)',
+      'Dezembro,Braços,Bíceps,C,OPCIONAL Rosca Direta com Barra Reta,4 x 8-10,3-0-3-0,,Execução opcional,Obs opcional,45s,3,'
+    ].join('\n');
+
+    await page.route('**/api/workouts?*', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'text/csv; charset=utf-8',
+        body: testCsv
+      });
+    });
+
+    const creds = await getMaleCredentials();
+    await page.goto('/');
+    await loginViaUI(page, creds);
+    await selectMonth(page, 'Dezembro');
+    await selectWorkoutTab(page, 'C');
+
+    // Save a set on mandatory Rosca Direta (Barra) -> optional sharing canonicalKey reflects 40kg PR/Ultima
+    const reqArticle = page.locator('article').filter({ hasText: 'Rosca Direta (Barra)' });
+    const optArticle = page.locator('article').filter({ hasText: 'Rosca Direta com Barra Reta' });
+    await expect(reqArticle).toHaveCount(1);
+    await expect(optArticle).toHaveCount(1);
+
+    await reqArticle.getByLabel('Carga (kg)', { exact: true }).fill('40');
+    await reqArticle.getByLabel('Reps', { exact: true }).fill('10');
+    await reqArticle.getByRole('button', { name: /Salvar Série/i }).click();
+    await expect(optArticle).toContainText(/40kg/);
+
+    // Complete mandatory Rosca Direta (Barra) -> ONLY mandatory completes, optional stays open!
+    await reqArticle.getByRole('button', { name: /Concluir/i }).click();
+    await expect(page.getByRole('button', { name: 'Reabrir Rosca Direta (Barra)' })).toBeVisible();
+    await expect(optArticle).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Reabrir Rosca Direta com Barra Reta' })).toHaveCount(0);
+
+    // Complete optional too, then reopen mandatory -> optional stays completed
+    await optArticle.getByRole('button', { name: /Concluir/i }).click();
+    await expect(page.getByRole('button', { name: 'Reabrir Rosca Direta com Barra Reta' })).toBeVisible();
+    await page.getByRole('button', { name: 'Reabrir Rosca Direta (Barra)' }).click();
+    await expect(page.locator('article').filter({ hasText: 'Rosca Direta (Barra)' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Reabrir Rosca Direta com Barra Reta' })).toBeVisible();
+  });
+
+  test('Dezembro Treino C uses Rosca Concentrada (Halteres) and PrinciplesModal reconciles post-workout nutrition across Male and Female themes', async ({
+    page
+  }) => {
+    const maleCreds = await getMaleCredentials();
+    await page.goto('/');
+    await loginViaUI(page, maleCreds);
+    await selectMonth(page, 'Dezembro');
+    await selectWorkoutTab(page, 'C');
+
+    // Verify methodological fix: #3 is Rosca Concentrada (Halteres) (OPCIONAL)
+    await expect(page.locator('article').filter({ hasText: 'Rosca Direta (Barra)' })).toHaveCount(1);
+    const optConcentrada = page.locator('article').filter({ hasText: 'Rosca Concentrada (Halteres)' });
+    await expect(optConcentrada).toHaveCount(1);
+    await expect(optConcentrada).toContainText(/Opcional/i);
+
+    // Open PrinciplesModal (Male) and verify reconciled Princípio 04 copy
+    await page.getByRole('button', { name: 'Princípios' }).click();
+    const modal = page.getByRole('dialog', {
+      name: 'Princípios Básicos da Hipertrofia e Guia do Mês'
+    });
+    await expect(modal).toBeVisible();
+    const maleText = await modal.innerText();
+    expect(maleText).toMatch(/~20 min/);
+    expect(maleText).toMatch(/Carbos Amplos Pós-Treino/i);
+    expect(maleText).toMatch(/Até 2h/i);
+    expect(maleText).toMatch(/3–4h/);
+    expect(maleText).toMatch(/24–48h/);
+
+    // Verify accordion bioquímica explanation
+    await modal.getByRole('button', { name: /Aprofundar na Bioquímica/i }).click();
+    await expect(modal).toContainText(/GLUT-4 independente de insulina/i);
+
+    // Check Female theme PrinciplesModal also has reconciled copy and zero blue leaks
+    await page.evaluate(() => localStorage.clear());
+    const femaleCreds = getFemaleCredentials();
+    await page.goto('/');
+    await loginViaUI(page, femaleCreds);
+    await page.getByRole('button', { name: 'Princípios' }).click();
+
+    const femModal = page.getByRole('dialog', {
+      name: 'Princípios Básicos da Hipertrofia e Guia do Mês'
+    });
+    await expect(femModal).toBeVisible();
+    const femText = await femModal.innerText();
+    expect(femText).toMatch(/~20 min/);
+    expect(femText).toMatch(/Até 2h/i);
+    expect(femText).toMatch(/60\s*kg/i);
+    expect(
+      await auditNoBlueLeaks(page, {
+        rootSelector: '[role="dialog"][aria-label="Princípios Básicos da Hipertrofia e Guia do Mês"]'
+      })
+    ).toEqual([]);
   });
 });

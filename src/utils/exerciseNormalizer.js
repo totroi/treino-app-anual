@@ -621,6 +621,7 @@ const CANONICAL_EXERCISE_ALIASES = {
   "rosca de pulso inversa ou flexao de punho": "rosca_inversa_ou_flexao_de_punho",
   "rosca de pulso inversa ou rosca martelo": "rosca_inversa",
   "rosca de pulso inversa ou rosca martelo (substituto seguro de rosca inversa)": "rosca_inversa",
+  "rosca concentrada (halteres)": "rosca_concentrada",
   "rosca direta (halteres simultanea)": "rosca_direta_halteres",
   "rosca direta (halteres)": "rosca_direta_halteres",
   "rosca direta com barra reta (ou w p/ punhos)": "rosca_direta_barra",
@@ -648,6 +649,42 @@ export const getCanonicalExerciseKey = (rawName) => {
   const display = getDisplayExerciseName(rawName);
   const normalized = stripAccentsAndLower(display);
   return CANONICAL_EXERCISE_ALIASES[normalized] || normalized.replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "");
+};
+
+/**
+ * Gera a chave de conclusão isolada por instância de card dentro de uma sessão
+ * (`canonicalKey::opt|req::ordem`), evitando que um exercício obrigatório e um
+ * opcional com a mesma canonicalKey sejam marcados/reabertos simultaneamente.
+ */
+export const getExerciseCompletionKey = (exerciseOrRawName, ordemOverride = null) => {
+  const rawName = typeof exerciseOrRawName === 'string'
+    ? exerciseOrRawName
+    : exerciseOrRawName?.['Exercício'] || '';
+  const canonicalKey = getCanonicalExerciseKey(rawName);
+  const optionalFlag = isOptionalExercise(rawName) ? 'opt' : 'req';
+  const rawOrdem = ordemOverride !== null && ordemOverride !== undefined
+    ? ordemOverride
+    : typeof exerciseOrRawName === 'object' && exerciseOrRawName !== null
+      ? exerciseOrRawName['Ordem']
+      : '';
+  const ordem = String(rawOrdem || '').trim();
+  return ordem ? `${canonicalKey}::${optionalFlag}::${ordem}` : `${canonicalKey}::${optionalFlag}`;
+};
+
+/**
+ * Verifica se o exercício foi concluído na sessão atual.
+ * Mantém retrocompatibilidade com sessões legadas salvas antes do isolamento
+ * (chave canônica sem sufixo aplica-se APENAS aos exercícios obrigatórios).
+ */
+export const isExerciseCompleted = (exercise, completedKeys = []) => {
+  if (!exercise || !Array.isArray(completedKeys) || completedKeys.length === 0) return false;
+  const completionKey = getExerciseCompletionKey(exercise);
+  if (completedKeys.includes(completionKey)) return true;
+  const rawName = exercise['Exercício'] || '';
+  if (!isOptionalExercise(rawName)) {
+    return completedKeys.includes(getCanonicalExerciseKey(rawName));
+  }
+  return false;
 };
 
 // Parser CSV RFC-4180 caractere-a-caractere (suporta quebras de linha dentro de campos entre aspas — R8)
@@ -747,7 +784,6 @@ export const parseExerciseConnection = (rawConnection = "") => {
  * - Se um filtro (ex.: Ocultar Opcionais ou busca) esconder um dos lados, o remanescente degrada limpo para "single".
  */
 export const buildExerciseRenderUnits = (exercises = [], completedKeys = []) => {
-  const completedSet = new Set(completedKeys || []);
   const pairBuckets = new Map();
   const singles = [];
 
@@ -775,7 +811,7 @@ export const buildExerciseRenderUnits = (exercises = [], completedKeys = []) => 
       const sortedEntries = [...entries].sort((a, b) => a.conn.step - b.conn.step);
       const pairExercises = sortedEntries.map((e) => e.exercise);
       const allCompleted = pairExercises.every((ex) =>
-        completedSet.has(getCanonicalExerciseKey(ex['Exercício']))
+        isExerciseCompleted(ex, completedKeys)
       );
       units.push({
         type: 'pair',
@@ -793,7 +829,7 @@ export const buildExerciseRenderUnits = (exercises = [], completedKeys = []) => 
   });
 
   singles.forEach((exercise) => {
-    const isCompleted = completedSet.has(getCanonicalExerciseKey(exercise['Exercício']));
+    const isCompleted = isExerciseCompleted(exercise, completedKeys);
     units.push({
       type: 'single',
       exercise,

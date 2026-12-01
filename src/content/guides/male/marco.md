@@ -96,7 +96,7 @@ Fundamentado em *Estratégias Nutricionais para Definição Muscular*, *Metaboli
 
 1. **Aporte Proteico Diário (1,6 a 2,2 g/kg/dia):** para um atleta de **80 kg**, a meta é de **~130 g a 175 g de proteína/dia**, distribuídos em 4-5 refeições.  
 2. **Gatilho de Leucina (25 g a 40 g de proteína por refeição):** ~2,5–3 g de leucina por refeição ativam o complexo **mTORC1**; doses únicas excessivas não aumentam linearmente a síntese proteica.  
-3. **Janela Anabólica Real (3–4 horas — Haluch, *Estratégias Nutricionais*, Cap. 7 / Staples et al. 2011):** a síntese proteica permanece elevada por 24–48h após o treino. Não há pressa de 20 minutos: basta que o intervalo entre a refeição pré-treino e a pós-treino não ultrapasse **3 a 4 horas**, com carboidratos para repor o glicogênio e proteína de alto valor biológico.  
+3. **Carboidratos (~20 min), Proteína (até 2h) & Janela Real (3–4 horas — Haluch, *Estratégias Nutricionais*, Cap. 7 / Staples et al. 2011):** como diretriz prática, consuma **carboidratos amplos ~20 min após o treino** (aproveitando a translocação de GLUT-4 independente de insulina pós-contração para repor glicogênio e modular o cortisol) e **25 g a 40 g de proteína em até ~2h pós-treino** (ativando mTORC1 via leucina). Somando a refeição pré-treino leve (45–60 min antes) e a duração da sessão, essa rotina encaixa-se naturalmente na **janela fisiológica de 3 a 4 horas entre pré e pós-treino** descrita por Haluch e Staples (2011) — lembrando que a síntese proteica segue elevada por **24–48h**, sem pânico caso haja pequeno atraso.  
 4. **Testosterona e Déficits Extremos:** cortes calóricos agressivos derrubam a testosterona livre, elevam o cortisol e ativam a proteólise via **FOXO / MuRF1 / Atrogin-1**. Mantenha gorduras dietéticas adequadas (~0,8–1 g/kg) para preservar o eixo hormonal.  
 5. **Protocolo Pré e Intra-Treino Alcalinizante (Fracionado):**  
    - **Fórmula:** **800 ml a 1 L de Água \+ 2 Pitadas Generosas de Sal Integral \+ 1 Colher Rasa de Sopa de Bicarbonato de Sódio (`NaHCO3`)**.  
@@ -137,7 +137,7 @@ A hipertrofia acontece nas 24 a 48 horas seguintes ao treino. Durante o **sono p
 - **1\. Até a Falha Real (Princípio de Henneman):** repetições são régua de calibração de carga, nunca freio. Passou do teto das reps com boa execução? Suba a carga.  
 - **2\. Tensão Contínua sem Lockout ou 'Ginga':** nunca descanse a carga nos ossos nem roube com inércia — salvo quando a técnica avançada da planilha instruir expressamente.  
 - **3\. Descanso Calibrado & Rotação ABC/CAB/BCA:** use o limite inferior do descanso indicado; nos meses HIT, transição de **0 segundo** dentro dos pares e **120–180s** após o composto para ressíntese de PCr.  
-- **4\. Alimentação Contextualizada:** 1,6–2,2 g/kg/dia de proteína, janela pré/pós-treino de até 3–4h (Haluch / Staples 2011), solução alcalinizante fracionada e **Stomach Vacuum (`Ordem = 99`)** ao final dos treinos A, B e C.  
+- **4\. Alimentação Contextualizada:** 1,6–2,2 g/kg/dia de proteína, carbos amplos ~20 min pós-treino + proteína até 2h (alinhados à janela de 3–4h pré/pós-treino — Haluch / Staples 2011), solução alcalinizante fracionada e **Stomach Vacuum (`Ordem = 99`)** ao final dos treinos A, B e C.  
 - **5\. PUMPERS (Exclusivo para Avançados):** 4 séries de repetições curtas/parciais na zona de maior tensão de um isolador para o ponto fraco, aplicando a Regra de Corte de Mentzer se a força cair na sessão seguinte.
 
 ### Revisão Metodológica — Auditoria dos Livros Clássicos & Bioquímica

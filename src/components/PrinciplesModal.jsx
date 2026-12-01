@@ -683,18 +683,18 @@ export default function PrinciplesModal({
               </div>
 
               <div className="bg-zinc-950 border border-emerald-800/50 rounded-xl p-3">
-                <div className="text-lg font-extrabold text-emerald-400">3–4h</div>
-                <div className="text-xs font-bold text-white mt-0.5">Janela Pré / Pós-Treino</div>
+                <div className="text-lg font-extrabold text-emerald-400">~20 min</div>
+                <div className="text-xs font-bold text-white mt-0.5">Carbos Amplos Pós-Treino</div>
                 <p className="text-xs text-zinc-300 mt-1 leading-relaxed">
-                  Janela real entre refeições pré e pós-treino (Haluch / Staples 2011; síntese proteica elevada por 24–48h).
+                  Diretriz prática: aproveita a captação via GLUT-4 pós-contração para repor glicogênio e modular o cortisol; encaixa-se na janela real de 3–4h entre pré e pós-treino (Haluch / Staples 2011).
                 </p>
               </div>
 
               <div className="bg-zinc-950 border border-emerald-800/50 rounded-xl p-3">
-                <div className="text-lg font-extrabold text-emerald-400">20–40g</div>
-                <div className="text-xs font-bold text-white mt-0.5">Proteína por Refeição</div>
+                <div className="text-lg font-extrabold text-emerald-400">Até 2h</div>
+                <div className="text-xs font-bold text-white mt-0.5">Proteína (20–40g)</div>
                 <p className="text-xs text-zinc-300 mt-1 leading-relaxed">
-                  Bate o limiar de leucina (~3g em Bioquímica Básica p. 82) e ativa mTORC1; distribuir na janela de 3–4h entre pré e pós-treino (Staples 2011 / Haluch).
+                  Bate o limiar de leucina (~3g — Bioquímica Básica p. 82) e ativa mTORC1 dentro da janela de 3–4h pré/pós-treino (síntese proteica elevada por 24–48h).
                 </p>
               </div>
             </div>
@@ -727,6 +727,9 @@ export default function PrinciplesModal({
                 </li>
                 <li>
                   <strong className="text-white">Por que basta refeição leve antes:</strong> A força vem do glicogênio já estocado (300–700g) e da PCr. Uma refeição pesada sequestra sangue para o intestino em vez de irrigar o músculo.
+                </li>
+                <li>
+                  <strong className="text-white">Conciliação Prática (~20 min / até 2h) &amp; Janela Real (3–4h / 24–48h):</strong> Somando a refeição pré-treino leve (45–60 min antes) e ~45–60 min de sessão, consumir carboidratos amplos ~20 min após o treino (via translocação de GLUT-4 independente de insulina) e 20–40g de proteína até ~2h depois cumpre com folga a janela real de 3–4h entre pré e pós-treino (Haluch, <em>Estratégias Nutricionais</em> Cap. 7 / Staples 2011). A síntese proteica permanece elevada por 24–48h — diretriz prática ótima, sem pânico se houver pequeno atraso.
                 </li>
               </ul>
 

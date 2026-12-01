@@ -6,6 +6,7 @@ import {
   isOptionalExercise,
   getDisplayExerciseName,
   getCanonicalExerciseKey,
+  isExerciseCompleted,
   parseRestSeconds,
   cleanAdvancedTechnique,
   buildExerciseRenderUnits
@@ -116,7 +117,20 @@ function AuthenticatedWorkspace({ currentUser, onLogout }) {
     showToast,
     currentUser?.sexo
   );
-  const logs = useWorkoutLogs(currentUser.username, selectedMonth, selectedWorkout);
+
+  const availableMonths = useMemo(() => {
+    const months = new Set(rawData.map((d) => d['Mês']?.trim()).filter(Boolean));
+    return sortMonthsChronologically(Array.from(months));
+  }, [rawData]);
+
+  const effectiveMonth = useMemo(() => {
+    if (availableMonths.length > 0 && !availableMonths.includes(selectedMonth)) {
+      return availableMonths[0];
+    }
+    return selectedMonth;
+  }, [availableMonths, selectedMonth]);
+
+  const logs = useWorkoutLogs(currentUser.username, effectiveMonth, selectedWorkout);
   const timer = useRestTimer();
   const pwaUpdate = usePwaUpdate();
   const pwaInstall = usePwaInstall();
@@ -140,18 +154,6 @@ function AuthenticatedWorkspace({ currentUser, onLogout }) {
     }, 150);
     return () => clearTimeout(id);
   }, [logs.weekRolledOver, showToast]);
-
-  const availableMonths = useMemo(() => {
-    const months = new Set(rawData.map((d) => d['Mês']?.trim()).filter(Boolean));
-    return sortMonthsChronologically(Array.from(months));
-  }, [rawData]);
-
-  const effectiveMonth = useMemo(() => {
-    if (availableMonths.length > 0 && !availableMonths.includes(selectedMonth)) {
-      return availableMonths[0];
-    }
-    return selectedMonth;
-  }, [availableMonths, selectedMonth]);
 
   const handleSelectMonth = (month) => {
     setSelectedMonth(month);
@@ -279,7 +281,7 @@ function AuthenticatedWorkspace({ currentUser, onLogout }) {
       const completedKeys = logs.getCompletedForScope(effectiveMonth, w);
       const isDone =
         mandatory.length > 0 &&
-        mandatory.every((e) => completedKeys.includes(getCanonicalExerciseKey(e['Exercício'])));
+        mandatory.every((e) => isExerciseCompleted(e, completedKeys));
 
       result[w] = { musclesText, isDone };
     });
@@ -336,10 +338,10 @@ function AuthenticatedWorkspace({ currentUser, onLogout }) {
     const total = baseWorkoutExercises.length;
     const mandatory = baseWorkoutExercises.filter((e) => !isOptionalExercise(e['Exercício']));
     const completedTotal = baseWorkoutExercises.filter((e) =>
-      logs.completedInCurrentScope.includes(getCanonicalExerciseKey(e['Exercício']))
+      isExerciseCompleted(e, logs.completedInCurrentScope)
     ).length;
     const completedMandatory = mandatory.filter((e) =>
-      logs.completedInCurrentScope.includes(getCanonicalExerciseKey(e['Exercício']))
+      isExerciseCompleted(e, logs.completedInCurrentScope)
     ).length;
 
     return {
@@ -360,8 +362,7 @@ function AuthenticatedWorkspace({ currentUser, onLogout }) {
         return false;
       }
       if (statusFilter === 'PENDENTES') {
-        const key = getCanonicalExerciseKey(item['Exercício']);
-        if (logs.completedInCurrentScope.includes(key)) return false;
+        if (isExerciseCompleted(item, logs.completedInCurrentScope)) return false;
       }
       if (q) {
         const haystack = [
@@ -455,11 +456,11 @@ function AuthenticatedWorkspace({ currentUser, onLogout }) {
     return saved;
   };
 
-  const handleToggleComplete = (canonicalKey, displayTitle) => {
-    const becameCompleted = logs.toggleComplete(canonicalKey);
+  const handleToggleComplete = (completionKey, displayTitle, legacyCanonicalKey = null) => {
+    const becameCompleted = logs.toggleComplete(completionKey, legacyCanonicalKey);
     if (becameCompleted) {
       showToast(`${displayTitle} concluído`, () => {
-        logs.toggleComplete(canonicalKey);
+        logs.toggleComplete(completionKey, legacyCanonicalKey);
         setToast(null);
       });
     }
@@ -528,7 +529,7 @@ function AuthenticatedWorkspace({ currentUser, onLogout }) {
       const nextPending = filteredExercises.find((ex) => {
         const exRaw = ex['Exercício'] || '';
         if (exRaw === prevRawName) return false;
-        return !logs.completedInCurrentScope.includes(getCanonicalExerciseKey(exRaw));
+        return !isExerciseCompleted(ex, logs.completedInCurrentScope);
       });
       if (nextPending) {
         setFocusedExercise(nextPending);
@@ -720,7 +721,7 @@ function AuthenticatedWorkspace({ currentUser, onLogout }) {
                     }
                     history={logs.workoutLogs[canonicalKey] || []}
                     todaySetsCount={logs.getTodaySetsCount(canonicalKey)}
-                    isCompleted={logs.completedInCurrentScope.includes(canonicalKey)}
+                    isCompleted={isExerciseCompleted(exercise, logs.completedInCurrentScope)}
                     uiScale={uiScale}
                   />
                 );
@@ -934,7 +935,7 @@ function AuthenticatedWorkspace({ currentUser, onLogout }) {
         }
         isCompleted={
           focusedExercise
-            ? logs.completedInCurrentScope.includes(getCanonicalExerciseKey(focusedExercise['Exercício']))
+            ? isExerciseCompleted(focusedExercise, logs.completedInCurrentScope)
             : false
         }
         timer={timer}

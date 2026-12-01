@@ -253,13 +253,21 @@ export function useWorkoutLogs(username, selectedMonth, selectedWorkout) {
   );
 
   // Marca ou desmarca exercício concluído APENAS no escopo `${selectedMonth}::${selectedWorkout}`
+  // Usa completionKey isolada por instância e limpa eventual legacyCanonicalKey ao reabrir obrigatório legado.
   const toggleComplete = useCallback(
-    (canonicalKey) => {
-      const willBeCompleted = !completedInCurrentScope.includes(canonicalKey);
+    (completionKey, legacyCanonicalKey = null) => {
+      const isCurrentlyCompleted =
+        completedInCurrentScope.includes(completionKey) ||
+        Boolean(legacyCanonicalKey && completedInCurrentScope.includes(legacyCanonicalKey));
+      const willBeCompleted = !isCurrentlyCompleted;
       setSessionV3((prev) => {
         const list = prev.completedByScope?.[currentScopeKey] || [];
-        const exists = list.includes(canonicalKey);
-        const nextList = exists ? list.filter((k) => k !== canonicalKey) : [...list, canonicalKey];
+        const exists =
+          list.includes(completionKey) ||
+          Boolean(legacyCanonicalKey && list.includes(legacyCanonicalKey));
+        const nextList = exists
+          ? list.filter((k) => k !== completionKey && k !== legacyCanonicalKey)
+          : [...list, completionKey];
         const todayLocal = getLocalDateKey(new Date());
         const histKey = `${todayLocal}::${currentScopeKey}`;
 

@@ -15,6 +15,7 @@ import {
   isOptionalExercise,
   getDisplayExerciseName,
   getCanonicalExerciseKey,
+  getExerciseCompletionKey,
   getRepsPlaceholder,
   parseRestSeconds,
   cleanAdvancedTechnique
@@ -60,6 +61,8 @@ export default function ExerciseCard({
   const isOptional = isOptionalExercise(rawExerciseName);
   const displayTitle = getDisplayExerciseName(rawExerciseName);
   const canonicalKey = getCanonicalExerciseKey(rawExerciseName);
+  const completionKey = getExerciseCompletionKey(data);
+  const legacyCanonicalKey = isOptional ? null : canonicalKey;
 
   const isScaledUp = uiScale === 'large' || uiScale === 'xlarge';
   const isExtraLarge = uiScale === 'xlarge';
@@ -86,6 +89,8 @@ export default function ExerciseCard({
         displayTitle={displayTitle}
         isOptional={isOptional}
         canonicalKey={canonicalKey}
+        completionKey={completionKey}
+        legacyCanonicalKey={legacyCanonicalKey}
         lastLog={lastLog}
         todaySetsCount={todaySetsCount}
         onToggleComplete={onToggleComplete}
@@ -388,7 +393,7 @@ export default function ExerciseCard({
             onSaveSet(canonicalKey, displayTitle, weight, reps, restSeconds, data);
             setReps('');
           }}
-          onToggleComplete={() => onToggleComplete(canonicalKey, displayTitle)}
+          onToggleComplete={() => onToggleComplete(completionKey, displayTitle, legacyCanonicalKey)}
           onToggleHistory={() => setShowHistory((prev) => !prev)}
         />
 
