@@ -188,7 +188,7 @@ test.describe('Tier 1 — Storage, Methodology, Pink Theme, Favicon & SVG (F6–
     expect(text).toMatch(/60\s*kg/i);
   });
 
-  test('T1-F7-02 @m2-contract Female Guia Mês renders MONTHLY_SUMMARIES_FEMALE and links to female Google Docs guide', async ({
+  test('T1-F7-02 @m2-contract Female Guia Mês renders MONTHLY_SUMMARIES_FEMALE and opens offline reader without external Google Docs link', async ({
     page,
   }) => {
     const creds = getFemaleCredentials();
@@ -201,15 +201,18 @@ test.describe('Tier 1 — Storage, Methodology, Pink Theme, Favicon & SVG (F6–
       name: 'Princípios Básicos da Hipertrofia e Guia do Mês',
     });
     await expect(modal).toBeVisible();
-    const docLink = modal.locator('a[href*="docs.google.com/document"]');
-    await expect(docLink).toHaveCount(1);
-    const href = await docLink.getAttribute('href');
-    expect(href).toContain('16UKitOdLpxmAyMyt8u-dfbyJpjWybkKuYVwwLGFarzw/preview');
-    expect(href).not.toContain('1KNjq9QURk1pzOzyA3TQ5dRaEY--NCSVuSrUHFeS0QDE');
+    await expect(modal.locator('a[href*="docs.google.com/document"]')).toHaveCount(0);
     await expect(modal.locator('#guia-mes')).toContainText(/Fevereiro/i);
+    const readBtn = modal.getByRole('button', { name: /Ler Guia Completo de Fevereiro/i });
+    await expect(readBtn).toBeVisible();
+    await readBtn.click();
+    const reader = page.getByRole('dialog', { name: 'Leitor do Guia Mensal de Fevereiro' });
+    await expect(reader).toBeVisible();
+    await expect(reader.locator('a[href*="docs.google.com/document"]')).toHaveCount(0);
+    await expect(reader).toContainText(/Chun-Li/i);
   });
 
-  test('T1-F7-03 @male-baseline Male PrinciplesModal and MONTHLY_DOCS remain 100% intact', async ({
+  test('T1-F7-03 @male-baseline Male PrinciplesModal and offline reader remain 100% intact', async ({
     page,
   }) => {
     const creds = await getMaleCredentials();
@@ -222,7 +225,8 @@ test.describe('Tier 1 — Storage, Methodology, Pink Theme, Favicon & SVG (F6–
       name: 'Princípios Básicos da Hipertrofia e Guia do Mês',
     });
     await expect(modal.getByRole('heading', { name: /Método Golden Era • Liga Leve/i })).toBeVisible();
-    await expect(modal.locator('a[href*="docs.google.com/document"]')).toHaveCount(1);
+    await expect(modal.locator('a[href*="docs.google.com/document"]')).toHaveCount(0);
+    await expect(modal.getByRole('button', { name: /Ler Guia Completo de Fevereiro/i })).toBeVisible();
     const text = await modal.innerText();
     expect(text).toContain('80kg = ~160g/dia');
 

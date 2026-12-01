@@ -1,6 +1,6 @@
 import React from 'react';
 import { Check, RotateCcw } from 'lucide-react';
-import { formatWeightDisplay } from '../utils/numberFormat';
+import { formatMetricValue } from '../utils/numberFormat';
 
 export default function ExerciseCardCompleted({
   data,
@@ -8,6 +8,7 @@ export default function ExerciseCardCompleted({
   pairMeta = null,
   displayTitle,
   isOptional,
+  isTimeBased = false,
   canonicalKey,
   completionKey = null,
   legacyCanonicalKey = null,
@@ -55,7 +56,8 @@ export default function ExerciseCardCompleted({
       <div className="flex items-center gap-2 flex-shrink-0">
         {lastLog && (
           <span className="text-xs font-bold text-emerald-100 bg-emerald-900/70 border border-emerald-700/60 px-2.5 py-1.5 rounded-xl font-mono">
-            {formatWeightDisplay(lastLog.weight)}kg{lastLog.reps ? ` × ${lastLog.reps}` : ''}
+            {formatMetricValue(lastLog.weight, isTimeBased)}
+            {!isTimeBased && lastLog.reps ? ` × ${lastLog.reps}` : ''}
           </span>
         )}
         <button

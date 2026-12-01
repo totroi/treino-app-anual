@@ -1,13 +1,13 @@
 import React, { useState, useMemo } from 'react';
 import { Trash2, Trophy } from 'lucide-react';
 import {
-  formatWeightDisplay,
   computeWeightDelta,
-  formatWeightDelta,
+  formatMetricValue,
+  formatMetricDelta,
   parsePtBrNumber
 } from '../utils/numberFormat';
 
-export default function ExerciseHistoryList({ history, canonicalKey, onDeleteLog }) {
+export default function ExerciseHistoryList({ history, canonicalKey, isTimeBased = false, onDeleteLog }) {
   const [confirmingId, setConfirmingId] = useState(null);
 
   const maxWeight = useMemo(() => {
@@ -52,9 +52,9 @@ export default function ExerciseHistoryList({ history, canonicalKey, onDeleteLog
                   </div>
                   <div className="flex items-center flex-wrap gap-1.5 mt-1">
                     <span className="font-mono font-extrabold text-sm text-white">
-                      {formatWeightDisplay(log.weight)}kg
+                      {formatMetricValue(log.weight, isTimeBased)}
                     </span>
-                    {log.reps && <span className="text-zinc-400">{log.reps} reps</span>}
+                    {!isTimeBased && log.reps && <span className="text-zinc-400">{log.reps} reps</span>}
                     {isPR && (
                       <span className="inline-flex items-center gap-0.5 text-[0.65rem] font-extrabold px-1.5 py-0.5 rounded bg-amber-950 text-amber-300 border border-amber-700/70">
                         <Trophy className="w-3 h-3" />
@@ -69,7 +69,7 @@ export default function ExerciseHistoryList({ history, canonicalKey, onDeleteLog
                             : 'bg-amber-950 text-amber-400 border border-amber-800/60'
                         }`}
                       >
-                        {formatWeightDelta(diff)}
+                        {formatMetricDelta(diff, isTimeBased)}
                       </span>
                     )}
                   </div>

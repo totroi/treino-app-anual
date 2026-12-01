@@ -67,12 +67,19 @@ function offlinePrecacheManifestPlugin() {
         'utf-8'
       );
 
-      // Injeta hash de build em dist/sw.js garantindo que todo deploy gere SW byte-a-byte distinto (R1)
+      // Injeta hash de build em dist/sw.js e dist/index.html garantindo que todo deploy gere SW
+      // e HTML com versão imutável idêntica ao precache-manifest.json (R1)
       const swOutPath = path.join(resolvedOutDir, 'sw.js');
       if (fs.existsSync(swOutPath)) {
         const swSource = fs.readFileSync(swOutPath, 'utf-8');
         const patchedSw = swSource.replace(/__IRONTRACKER_BUILD_VERSION__/g, version);
         fs.writeFileSync(swOutPath, patchedSw, 'utf-8');
+      }
+      const htmlOutPath = path.join(resolvedOutDir, 'index.html');
+      if (fs.existsSync(htmlOutPath)) {
+        const htmlSource = fs.readFileSync(htmlOutPath, 'utf-8');
+        const patchedHtml = htmlSource.replace(/__IRONTRACKER_BUILD_VERSION__/g, version);
+        fs.writeFileSync(htmlOutPath, patchedHtml, 'utf-8');
       }
     }
   };

@@ -2,8 +2,9 @@ import React, { useState } from 'react';
 import { Dumbbell, Lock, User, Eye, EyeOff, ArrowRight, ShieldCheck, AlertCircle, Loader2 } from 'lucide-react';
 import { loginUser } from '../services/authService';
 import PwaInstallBanner from './PwaInstallBanner';
+import PwaUpdateBanner from './PwaUpdateBanner';
 
-export default function LoginScreen({ onLoginSuccess }) {
+export default function LoginScreen({ onLoginSuccess, pwaUpdate = null }) {
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -32,6 +33,9 @@ export default function LoginScreen({ onLoginSuccess }) {
 
   return (
     <div className="min-h-[100dvh] bg-black text-zinc-100 flex flex-col justify-start sm:justify-center items-center px-safe pt-safe-screen pb-safe-screen overflow-y-auto">
+      <div className="w-full max-w-sm">
+        <PwaUpdateBanner pwaUpdate={pwaUpdate} className="mb-3" />
+      </div>
       <PwaInstallBanner />
       <div className="w-full max-w-sm bg-zinc-950 border border-zinc-800 rounded-2xl shadow-2xl p-6 ui-fade-in">
         {/* Cabeçalho / Logo */}

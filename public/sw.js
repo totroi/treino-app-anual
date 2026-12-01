@@ -84,9 +84,8 @@ self.addEventListener('install', (event) => {
           }
         })
       );
-      await saveActiveCacheVersion(version);
-      // Primeira instalação: assume imediatamente; em atualizações com controller ativo,
-      // aguarda em 'waiting' até o usuário confirmar em "Atualizar App Agora" (SKIP_WAITING)
+      // Nunca grava a versão no meta-cache durante o install para não envenenar a leitura
+      // da versão ativa no cliente antes de o novo SW assumir o controle (activate).
       if (!self.registration.active) {
         await self.skipWaiting();
       }
@@ -103,7 +102,9 @@ self.addEventListener('message', (event) => {
 self.addEventListener('activate', (event) => {
   event.waitUntil(
     (async () => {
-      const activeVersion = await getActiveCacheName();
+      const hasInjectedVersion = BUILD_VERSION && !BUILD_VERSION.includes('__IRONTRACKER');
+      const activeVersion = hasInjectedVersion ? BUILD_VERSION : await getActiveCacheName();
+      await saveActiveCacheVersion(activeVersion);
       const keys = await caches.keys();
       await Promise.all(
         keys
@@ -140,7 +141,7 @@ self.addEventListener('fetch', (event) => {
         const networkPromise = fetch(request)
           .then(async (networkRes) => {
             if (networkRes && networkRes.ok) {
-              const cacheName = await getActiveCacheName();
+              const cacheName = FALLBACK_CACHE_NAME;
               const cache = await caches.open(cacheName);
               cache.put('/index.html', networkRes.clone()).catch(() => {});
               cache.put('/', networkRes.clone()).catch(() => {});
@@ -169,7 +170,7 @@ self.addEventListener('fetch', (event) => {
       try {
         const networkRes = await fetch(request);
         if (networkRes && networkRes.ok && networkRes.type === 'basic') {
-          const cacheName = await getActiveCacheName();
+          const cacheName = FALLBACK_CACHE_NAME;
           const cache = await caches.open(cacheName);
           cache.put(request, networkRes.clone()).catch(() => {});
         }

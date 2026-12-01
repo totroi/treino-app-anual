@@ -4,6 +4,7 @@ import {
   getCurrentMonthName,
   sortMonthsChronologically,
   isOptionalExercise,
+  isTimeBasedExercise,
   getDisplayExerciseName,
   getCanonicalExerciseKey,
   isExerciseCompleted,
@@ -31,6 +32,7 @@ import { usePwaInstall } from './hooks/usePwaInstall';
 import { trackSessionStart, trackProgressHeartbeat } from './services/trackingService';
 import { parsePtBrNumber } from './utils/numberFormat';
 import LoginScreen from './components/LoginScreen';
+import PwaUpdateBanner from './components/PwaUpdateBanner';
 import HeaderBar from './components/HeaderBar';
 import MonthAndGuidesBar from './components/MonthAndGuidesBar';
 import WorkoutTabs from './components/WorkoutTabs';
@@ -46,7 +48,7 @@ import RestTimer from './components/RestTimer';
 
 const AdminTrackingModal = lazy(() => import('./components/AdminTrackingModal'));
 
-function AuthenticatedWorkspace({ currentUser, onLogout }) {
+function AuthenticatedWorkspace({ currentUser, onLogout, pwaUpdate }) {
   const [selectedMonth, setSelectedMonth] = useState(getCurrentMonthName());
   const [selectedWorkout, setSelectedWorkout] = useState('A');
   const [selectedMuscleGroup, setSelectedMuscleGroup] = useState('TODOS');
@@ -132,7 +134,6 @@ function AuthenticatedWorkspace({ currentUser, onLogout }) {
 
   const logs = useWorkoutLogs(currentUser.username, effectiveMonth, selectedWorkout);
   const timer = useRestTimer();
-  const pwaUpdate = usePwaUpdate();
   const pwaInstall = usePwaInstall();
 
   // Notifica quando PRs foram restaurados automaticamente do IndexedDB após limpeza parcial do navegador (R2)
@@ -432,7 +433,10 @@ function AuthenticatedWorkspace({ currentUser, onLogout }) {
     exerciseObj,
     options = {}
   ) => {
-    const saved = logs.logSet(canonicalKey, displayTitle, weight, reps);
+    const isTimeBased = isTimeBasedExercise(exerciseObj || canonicalKey);
+    const saved = logs.logSet(canonicalKey, displayTitle, weight, reps, {
+      unit: isTimeBased ? 's' : 'kg'
+    });
     if (!saved) return null;
 
     const pairMeta = exerciseObj ? activePairMetaByRawName.get(exerciseObj['Exercício'] || '') : null;
@@ -442,15 +446,16 @@ function AuthenticatedWorkspace({ currentUser, onLogout }) {
     setAutoDimPaused(false);
 
     if (!options.suppressTimerAndToast) {
+      const unitLabel = isTimeBased ? 's' : 'kg';
       if (isPairFirstStep) {
         // Exercício 1/2 de um par: 0s de descanso -> orienta ir direto ao 2/2 e centraliza nele
         showToast(`Série #${saved.setNumber} salva • Vá direto p/ 2/2: ${pairMeta.partnerName} (0s)!`);
         scrollToExerciseByRawName(pairMeta.partnerExercise['Exercício']);
-      } else if (autoStartTimer) {
+      } else if (autoStartTimer || options.forceStartRestTimer) {
         timer.startTimer(restSeconds, true, displayTitle);
-        showToast(`Série #${saved.setNumber} salva • Descanso ${restSeconds}s iniciado!`);
+        showToast(`Série #${saved.setNumber} salva (${saved.weight}${unitLabel}) • Descanso ${restSeconds}s iniciado!`);
       } else {
-        showToast(`Série #${saved.setNumber} salva (${saved.weight}kg)!`);
+        showToast(`Série #${saved.setNumber} salva (${saved.weight}${unitLabel})!`);
       }
     }
     return saved;
@@ -646,6 +651,8 @@ function AuthenticatedWorkspace({ currentUser, onLogout }) {
             : 'pb-[calc(6.5rem+env(safe-area-inset-bottom))]'
         }`}
       >
+        <PwaUpdateBanner pwaUpdate={pwaUpdate} className="mb-3" />
+
         <WorkoutTabs
           selectedWorkout={selectedWorkout}
           onSelectWorkout={handleSelectWorkout}
@@ -974,6 +981,7 @@ function applyDocumentThemeAndIcons(user) {
 }
 
 export default function App() {
+  const pwaUpdate = usePwaUpdate();
   const [currentUser, setCurrentUser] = useState(() => {
     const session = getCurrentSession();
     const user = session ? session.user : null;
@@ -994,6 +1002,7 @@ export default function App() {
   if (!currentUser) {
     return (
       <LoginScreen
+        pwaUpdate={pwaUpdate}
         onLoginSuccess={(user) => {
           applyDocumentThemeAndIcons(user);
           setCurrentUser(user);
@@ -1006,6 +1015,7 @@ export default function App() {
     <AuthenticatedWorkspace
       key={`${currentUser.username}-${currentUser.sexo || 'M'}`}
       currentUser={currentUser}
+      pwaUpdate={pwaUpdate}
       onLogout={handleLogout}
     />
   );

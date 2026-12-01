@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { X, Trophy, Dumbbell, CalendarCheck, Download, Search, TrendingUp } from 'lucide-react';
-import { formatWeightDisplay, formatWeightDelta } from '../utils/numberFormat';
+import { formatMetricValue, formatMetricDelta } from '../utils/numberFormat';
 
 export default function ResultsModal({
   isOpen,
@@ -161,7 +161,7 @@ export default function ResultsModal({
             ) : (
               <div className="space-y-2">
                 {filteredPrs.map((item) => {
-                  const deltaBadge = formatWeightDelta(item.delta);
+                  const deltaBadge = formatMetricDelta(item.delta, item.isTimeBased);
                   return (
                     <div
                       key={item.canonicalKey}
@@ -179,8 +179,8 @@ export default function ResultsModal({
 
                       <div className="text-right flex-shrink-0">
                         <div className="text-sm font-extrabold font-mono text-amber-300">
-                          {formatWeightDisplay(item.prWeight)}kg
-                          {item.prReps ? (
+                          {formatMetricValue(item.prWeight, item.isTimeBased)}
+                          {!item.isTimeBased && item.prReps ? (
                             <span className="text-zinc-300 font-normal"> × {item.prReps}</span>
                           ) : null}
                         </div>

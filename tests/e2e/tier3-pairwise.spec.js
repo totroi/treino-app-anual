@@ -71,7 +71,8 @@ test.describe('Tier 3 — Pairwise Combinatorial Tests (18 Cases)', () => {
     const modal = page.getByRole('dialog', {
       name: 'Princípios Básicos da Hipertrofia e Guia do Mês',
     });
-    await expect(modal.locator('a[href*="docs.google.com/document"]')).toHaveCount(1);
+    await expect(modal.locator('a[href*="docs.google.com/document"]')).toHaveCount(0);
+    await expect(modal.getByRole('button', { name: /Ler Guia Completo/i })).toBeVisible();
   });
 
   test('T3-04 @m2-contract legacy-session (no sexo) x legacy-logs x offline-cached (v1) x male', async ({

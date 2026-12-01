@@ -2,7 +2,6 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   X,
   BookOpen,
-  ExternalLink,
   CheckCircle2,
   Minus,
   Plus,
@@ -10,7 +9,7 @@ import {
   Link2,
   Clock
 } from 'lucide-react';
-import { MONTHS_ORDER, getMonthlyDocs } from '../utils/exerciseNormalizer';
+import { MONTHS_ORDER } from '../utils/exerciseNormalizer';
 import { loadMonthGuide } from '../utils/guideLoader';
 import { parseInlineTokens, parseMarkdownGuide } from '../utils/markdownParser';
 
@@ -247,7 +246,6 @@ export default function GuideReaderModal({
   const [activeMonth, setActiveMonth] = useState(initialMonth);
   const [guideState, setGuideState] = useState({ key: '', markdown: '', error: '' });
   const [fontSize, setFontSize] = useState(readSavedFontSize);
-  const [offlineDocNotice, setOfflineDocNotice] = useState(false);
   const scrollRef = useRef(null);
 
   const requestKey = `${isFemale ? 'F' : 'M'}:${activeMonth}`;
@@ -298,7 +296,6 @@ export default function GuideReaderModal({
   }, [isOpen, onClose]);
 
   const parsed = useMemo(() => parseMarkdownGuide(markdown), [markdown]);
-  const externalDocUrl = getMonthlyDocs(sexo)[activeMonth];
 
   const changeFontSize = (delta) => {
     setFontSize((prev) => {
@@ -379,10 +376,7 @@ export default function GuideReaderModal({
             <div className="flex items-center gap-2">
               <select
                 value={activeMonth}
-                onChange={(e) => {
-                  setActiveMonth(e.target.value);
-                  setOfflineDocNotice(false);
-                }}
+                onChange={(e) => setActiveMonth(e.target.value)}
                 aria-label="Selecionar mês no leitor de guia"
                 className="min-h-[38px] px-3 py-1.5 rounded-xl bg-zinc-900 border border-zinc-700 text-xs font-bold text-white focus:outline-none focus:border-sky-500 cursor-pointer"
               >
@@ -419,36 +413,7 @@ export default function GuideReaderModal({
                 </button>
               </div>
             </div>
-
-            {externalDocUrl && (
-              <a
-                href={externalDocUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                onClick={(e) => {
-                  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-                    e.preventDefault();
-                    setOfflineDocNotice(true);
-                  } else {
-                    setOfflineDocNotice(false);
-                  }
-                }}
-                className="min-h-[36px] px-2.5 py-1.5 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-800 text-[11px] font-semibold text-zinc-300 hover:text-white inline-flex items-center gap-1.5 transition-colors"
-              >
-                <ExternalLink className="w-3.5 h-3.5 text-sky-400" />
-                <span>Google Docs</span>
-              </a>
-            )}
           </div>
-
-          {offlineDocNotice && (
-            <p
-              role="status"
-              className="text-xs text-amber-300 bg-amber-950/40 border border-amber-800/60 rounded-xl px-3 py-1.5"
-            >
-              Sem sinal para abrir o Google Docs externo — continue lendo normalmente aqui no leitor offline.
-            </p>
-          )}
 
           {/* Sumário Horizontal Sticky */}
           {parsed.toc.length > 0 && (

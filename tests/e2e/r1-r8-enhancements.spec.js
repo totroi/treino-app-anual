@@ -45,7 +45,7 @@ function createSignedAdminSession(sexo = 'M') {
 }
 
 test.describe('R1–R8 Enhancements & Methodological Coherence', () => {
-  test('R1 PWA update dot in HeaderBar and Atualizar App Agora button in ProfileDrawer dispatch SKIP_WAITING', async ({
+  test('R1 PWA update banner on home screen, HeaderBar dot, manual check, and SKIP_WAITING trigger with zero blue leaks in Female theme', async ({
     page
   }) => {
     const creds = await getMaleCredentials();
@@ -81,22 +81,72 @@ test.describe('R1–R8 Enhancements & Methodological Coherence', () => {
     });
 
     await page.goto('/');
+    // LoginScreen also surfaces automatic home-screen update banner
+    await expect(page.getByTestId('pwa-update-banner')).toBeVisible();
     await loginViaUI(page, creds);
 
-    // Header dot should appear because fakeReg.waiting exists
+    // Header dot AND automatic home-screen update banner appear when update exists
     await expect(page.getByTestId('pwa-update-dot')).toBeVisible();
+    const banner = page.getByTestId('pwa-update-banner');
+    await expect(banner).toBeVisible();
 
-    // Open profile drawer and verify Update CTA
+    // Open ProfileDrawer first to verify Atualizar App Agora is visible, then trigger via home banner CTA
     await page.getByRole('button', { name: 'Abrir menu do perfil' }).click();
     const drawer = page.getByRole('dialog', { name: 'Menu do Perfil e Preferências' });
     await expect(drawer).toBeVisible();
+    await expect(drawer.getByRole('button', { name: /Atualizar App Agora/i })).toBeVisible();
+    await drawer.getByRole('button', { name: 'Fechar menu do perfil' }).click();
 
-    const updateBtn = drawer.getByRole('button', { name: /Atualizar App Agora/i });
-    await expect(updateBtn).toBeVisible();
-    await updateBtn.click();
+    await banner.getByTestId('pwa-update-banner-cta').click();
+    const skipCalledViaBanner = await page.evaluate(() => window.__skipWaitingCalled);
+    expect(skipCalledViaBanner).toBe(true);
 
-    const skipCalled = await page.evaluate(() => window.__skipWaitingCalled);
-    expect(skipCalled).toBe(true);
+    // Verify manual "Verificar atualizações" detects manifest mismatch & zero blue leaks in Female theme
+    await page.addInitScript(() => {
+      delete window.__irontrackerSwRegistration;
+    });
+    await page.route('**/precache-manifest.json*', async (route) => {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json',
+        body: JSON.stringify({ version: 'irontracker-shell-remote999', urls: ['/'] })
+      });
+    });
+
+    await page.evaluate(() => {
+      localStorage.clear();
+      let meta = document.querySelector('meta[name="irontracker-version"]');
+      if (!meta) {
+        meta = document.createElement('meta');
+        meta.name = 'irontracker-version';
+        document.head.appendChild(meta);
+      }
+      meta.content = 'irontracker-shell-local111';
+    });
+    const femCreds = getFemaleCredentials();
+    await page.goto('/');
+    await page.evaluate(() => {
+      let meta = document.querySelector('meta[name="irontracker-version"]');
+      if (!meta) {
+        meta = document.createElement('meta');
+        meta.name = 'irontracker-version';
+        document.head.appendChild(meta);
+      }
+      meta.content = 'irontracker-shell-local111';
+    });
+    await loginViaUI(page, femCreds);
+    await page.getByRole('button', { name: 'Abrir menu do perfil' }).click();
+    const femDrawer = page.getByRole('dialog', { name: 'Menu do Perfil e Preferências' });
+    const checkBtn = femDrawer.getByRole('button', { name: /Verificar atualizações/i });
+    if (await checkBtn.isVisible()) {
+      await checkBtn.click();
+    }
+    await expect(femDrawer.getByRole('button', { name: /Atualizar App Agora/i })).toBeVisible();
+    await femDrawer.getByRole('button', { name: 'Fechar menu do perfil' }).click();
+    await expect(page.getByTestId('pwa-update-banner')).toBeVisible();
+    expect(
+      await auditNoBlueLeaks(page, { rootSelector: '[data-testid="pwa-update-banner"]' })
+    ).toEqual([]);
   });
 
   test('R2 Durable IndexedDB storage recovers PRs automatically after localStorage wipe', async ({
@@ -580,5 +630,90 @@ test.describe('R1–R8 Enhancements & Methodological Coherence', () => {
         rootSelector: '[role="dialog"][aria-label="Princípios Básicos da Hipertrofia e Guia do Mês"]'
       })
     ).toEqual([]);
+  });
+
+  test('Google Docs external links are hidden in PrinciplesModal and GuideReaderModal while offline reader works seamlessly', async ({
+    page
+  }) => {
+    const creds = getFemaleCredentials();
+    await page.goto('/');
+    await loginViaUI(page, creds);
+    await selectMonth(page, 'Fevereiro');
+    await page.getByRole('button', { name: /^Guia/i }).click();
+
+    const modal = page.getByRole('dialog', {
+      name: 'Princípios Básicos da Hipertrofia e Guia do Mês'
+    });
+    await expect(modal).toBeVisible();
+    await expect(modal.locator('a[href*="docs.google.com/document"]')).toHaveCount(0);
+
+    await modal.getByRole('button', { name: /Ler Guia Completo de Fevereiro/i }).click();
+    const reader = page.getByRole('dialog', { name: 'Leitor do Guia Mensal de Fevereiro' });
+    await expect(reader).toBeVisible();
+    await expect(reader.locator('a[href*="docs.google.com/document"]')).toHaveCount(0);
+    await expect(reader).toContainText(/Chun-Li/i);
+  });
+
+  test('Stomach Vacuum uses seconds unit, progressive stopwatch starts/stops and triggers rest timer, and renders clean in Focus Mode & Female theme', async ({
+    page
+  }) => {
+    const creds = getFemaleCredentials();
+    await page.setViewportSize({ width: 375, height: 667 }); // iPhone SE compact height
+    await page.goto('/');
+    await loginViaUI(page, creds);
+    await selectMonth(page, 'Dezembro');
+    await selectWorkoutTab(page, 'A');
+
+    const vacuumCard = page
+      .locator('article')
+      .filter({ has: page.getByRole('heading', { name: /Stomach Vacuum/i }) });
+    await expect(vacuumCard).toBeVisible();
+
+    // Time-based form: shows Tempo manual (seg) + stopwatch, never Carga (kg) or Reps
+    await expect(vacuumCard.getByLabel('Tempo manual (seg)', { exact: true })).toBeVisible();
+    await expect(vacuumCard.getByLabel('Carga (kg)', { exact: true })).toHaveCount(0);
+    await expect(vacuumCard.getByLabel('Reps', { exact: true })).toHaveCount(0);
+
+    // Progressive stopwatch flow: Começar -> wait ~1.1s -> Parar e Registrar
+    const startBtn = vacuumCard.getByTestId('vacuum-stopwatch-start');
+    await startBtn.click();
+    await page.waitForTimeout(1150);
+    const stopBtn = vacuumCard.getByTestId('vacuum-stopwatch-stop');
+    await expect(stopBtn).toBeVisible();
+    await stopBtn.click();
+
+    // Saved set is shown in seconds ("s") and starts the rest timer automatically
+    await expect(vacuumCard).toContainText(/\b\d+s\b/);
+    await expect(page.getByRole('region', { name: 'Cronômetro de Descanso' })).toBeVisible();
+    await page.getByRole('button', { name: 'Minimizar cronômetro' }).click();
+
+    // History shows seconds (never "kg")
+    await vacuumCard.getByRole('button', { name: 'Ver histórico de cargas' }).click();
+    await expect(vacuumCard).toContainText(/\d+s/);
+    expect(await vacuumCard.innerText()).not.toMatch(/\d+\s*kg/i);
+
+    // ResultsModal PR shows seconds (never "kg")
+    await page.getByRole('button', { name: 'Meus Resultados e PRs' }).click();
+    const results = page.getByRole('dialog', { name: 'Meus Resultados e Recordes Pessoais' });
+    await expect(results).toContainText(/Stomach Vacuum/i);
+    await expect(results.getByText(/^\d+s$/)).toBeVisible();
+    await expect(results).not.toContainText(/\d+\s*kg/i);
+    await results.getByRole('button', { name: 'Fechar resultados' }).click();
+
+    // FocusScreensaver Stage 1 for Stomach Vacuum: stopwatch + Tempo (seg) + zero scroll on iPhone SE
+    await vacuumCard.getByRole('button', { name: /Abrir Modo Foco OLED para Stomach Vacuum/i }).click();
+    const focusDialog = page.getByRole('dialog', { name: 'Modo Foco OLED' });
+    await expect(focusDialog).toBeVisible();
+    await expect(focusDialog.getByLabel('Tempo (seg)', { exact: true })).toBeVisible();
+    await expect(focusDialog.getByTestId('focus-vacuum-start')).toBeVisible();
+
+    const overflowSE = await focusDialog.evaluate((el) => el.scrollHeight - el.clientHeight);
+    expect(overflowSE).toBeLessThanOrEqual(2);
+    expect(await auditNoBlueLeaks(page)).toEqual([]);
+
+    await focusDialog.getByTestId('focus-vacuum-start').click();
+    await page.waitForTimeout(1050);
+    await focusDialog.getByTestId('focus-vacuum-stop').click();
+    await expect(focusDialog).toContainText(/Série #2 registrada \(\d+s\)/);
   });
 });

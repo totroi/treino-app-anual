@@ -13,6 +13,7 @@ import {
 } from 'lucide-react';
 import {
   isOptionalExercise,
+  isTimeBasedExercise,
   getDisplayExerciseName,
   getCanonicalExerciseKey,
   getExerciseCompletionKey,
@@ -20,7 +21,7 @@ import {
   parseRestSeconds,
   cleanAdvancedTechnique
 } from '../utils/exerciseNormalizer';
-import { formatWeightDisplay } from '../utils/numberFormat';
+import { formatWeightDisplay, formatMetricValue } from '../utils/numberFormat';
 import { unlockTimerAudio } from '../utils/timerAudio';
 import ExerciseCardCompleted from './ExerciseCardCompleted';
 import ExerciseLogForm from './ExerciseLogForm';
@@ -59,6 +60,7 @@ export default function ExerciseCard({
 
   const rawExerciseName = data['Exercício'] || '';
   const isOptional = isOptionalExercise(rawExerciseName);
+  const isTimeBased = isTimeBasedExercise(data);
   const displayTitle = getDisplayExerciseName(rawExerciseName);
   const canonicalKey = getCanonicalExerciseKey(rawExerciseName);
   const completionKey = getExerciseCompletionKey(data);
@@ -77,7 +79,7 @@ export default function ExerciseCard({
     e.stopPropagation();
     if (!lastLog) return;
     setWeight(formatWeightDisplay(lastLog.weight));
-    if (lastLog.reps) setReps(String(lastLog.reps));
+    if (!isTimeBased && lastLog.reps) setReps(String(lastLog.reps));
   };
 
   if (isCompleted) {
@@ -88,6 +90,7 @@ export default function ExerciseCard({
         pairMeta={pairMeta}
         displayTitle={displayTitle}
         isOptional={isOptional}
+        isTimeBased={isTimeBased}
         canonicalKey={canonicalKey}
         completionKey={completionKey}
         legacyCanonicalKey={legacyCanonicalKey}
@@ -169,13 +172,14 @@ export default function ExerciseCard({
               type="button"
               onClick={handleQuickFillLast}
               className="min-h-[44px] px-2.5 py-1 text-right bg-black hover:bg-zinc-900 border border-zinc-800 rounded-xl transition-colors cursor-pointer"
-              title="Toque para preencher com a última carga"
+              title={isTimeBased ? 'Toque para preencher com o último tempo' : 'Toque para preencher com a última carga'}
             >
               <div className="text-[0.65rem] text-zinc-400 uppercase tracking-wider leading-none">
                 Última
               </div>
               <div className="font-bold text-xs text-emerald-400 font-mono mt-0.5">
-                {formatWeightDisplay(lastLog.weight)}kg{lastLog.reps ? `×${lastLog.reps}` : ''}
+                {formatMetricValue(lastLog.weight, isTimeBased)}
+                {!isTimeBased && lastLog.reps ? `×${lastLog.reps}` : ''}
               </div>
             </button>
           )}
@@ -380,6 +384,7 @@ export default function ExerciseCard({
       <div className={`p-3.5 border-t ${isOptional ? 'bg-purple-950/20 border-purple-800/60' : 'bg-zinc-900/40 border-zinc-800/80'}`}>
         <ExerciseLogForm
           exerciseId={`${canonicalKey}-${data['Ordem'] || '0'}`}
+          isTimeBased={isTimeBased}
           weight={weight}
           reps={reps}
           onWeightChange={setWeight}
@@ -389,8 +394,17 @@ export default function ExerciseCard({
           todaySetsCount={todaySetsCount}
           historyCount={history?.length || 0}
           showHistory={showHistory}
-          onSaveSet={() => {
-            onSaveSet(canonicalKey, displayTitle, weight, reps, restSeconds, data);
+          onSaveSet={(overrideVal = null, saveOptions = {}) => {
+            const valToSave = overrideVal !== null ? overrideVal : weight;
+            onSaveSet(
+              canonicalKey,
+              displayTitle,
+              valToSave,
+              isTimeBased ? '' : reps,
+              restSeconds,
+              data,
+              saveOptions
+            );
             setReps('');
           }}
           onToggleComplete={() => onToggleComplete(completionKey, displayTitle, legacyCanonicalKey)}
@@ -401,6 +415,7 @@ export default function ExerciseCard({
           <ExerciseHistoryList
             history={history}
             canonicalKey={canonicalKey}
+            isTimeBased={isTimeBased}
             onDeleteLog={onDeleteLog}
           />
         )}

@@ -687,6 +687,28 @@ export const isExerciseCompleted = (exercise, completedKeys = []) => {
   return false;
 };
 
+/**
+ * Identifica exercícios isométricos prescritos apenas por tempo em segundos (ex.: Stomach Vacuum),
+ * substituindo carga/reps por cronômetro progressivo e registro em segundos.
+ */
+export const isTimeBasedExercise = (exerciseOrKey) => {
+  if (!exerciseOrKey) return false;
+  if (typeof exerciseOrKey === 'string') {
+    const key = getCanonicalExerciseKey(exerciseOrKey);
+    return (
+      key === 'stomach_vacuum' ||
+      /\bvacuum\b|v[aá]cuo abdominal/i.test(exerciseOrKey)
+    );
+  }
+  const rawName = exerciseOrKey['Exercício'] || '';
+  const key = getCanonicalExerciseKey(rawName);
+  if (key === 'stomach_vacuum') return true;
+  const cadence = stripAccentsAndLower(exerciseOrKey['Cadência'] || '');
+  if (cadence === 'estatica' || cadence.includes('isometr')) return true;
+  const setsReps = stripAccentsAndLower(exerciseOrKey['Séries/Reps'] || '');
+  return /\d+\s*(seg|segundos)\b/.test(setsReps) && !/\brep/.test(setsReps);
+};
+
 // Parser CSV RFC-4180 caractere-a-caractere (suporta quebras de linha dentro de campos entre aspas — R8)
 export const parseCSV = (text) => {
   const source = String(text || '').replace(/^\uFEFF/, '');

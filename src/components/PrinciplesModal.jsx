@@ -15,12 +15,11 @@ import {
   Droplets,
   ChevronDown,
   ChevronUp,
-  ExternalLink,
   FileText,
   HelpCircle,
   Search
 } from 'lucide-react';
-import { getMonthlyDocs, getMonthlySummaries } from '../utils/exerciseNormalizer';
+import { getMonthlySummaries } from '../utils/exerciseNormalizer';
 import { GLOSSARY_ITEMS } from '../utils/glossaryData';
 
 const GuideReaderModal = lazy(() => import('./GuideReaderModal'));
@@ -270,7 +269,6 @@ export default function PrinciplesModal({
   );
   const [expandedSections, setExpandedSections] = useState({});
   const [glossaryQuery, setGlossaryQuery] = useState('');
-  const [offlineGuideMonth, setOfflineGuideMonth] = useState(null);
   const [isReaderOpen, setIsReaderOpen] = useState(false);
   const scrollContainerRef = useRef(null);
 
@@ -335,7 +333,6 @@ export default function PrinciplesModal({
 
   const activePumper = pumperList.find((p) => p.group === selectedPumperGroup) || pumperList[0];
   const monthSummary = getMonthlySummaries(sexo)[selectedMonth];
-  const monthDocLink = getMonthlyDocs(sexo)[selectedMonth];
 
   const handleCloseAll = () => {
     setIsReaderOpen(false);
@@ -442,45 +439,12 @@ export default function PrinciplesModal({
               <div className="space-y-2 pt-1">
                 <button
                   type="button"
-                  onClick={() => {
-                    setOfflineGuideMonth(null);
-                    setIsReaderOpen(true);
-                  }}
+                  onClick={() => setIsReaderOpen(true)}
                   className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 active:scale-[0.99] text-white font-extrabold text-xs flex items-center justify-center gap-2 shadow-lg shadow-sky-950/50 transition-all cursor-pointer"
                 >
                   <BookOpen className="w-4 h-4 flex-shrink-0" />
                   <span>Ler Guia Completo de {selectedMonth} (No App • Offline)</span>
                 </button>
-
-                {monthDocLink && (
-                  <div className="space-y-2">
-                    <a
-                      href={monthDocLink}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      onClick={(e) => {
-                        if (typeof navigator !== 'undefined' && navigator.onLine === false) {
-                          e.preventDefault();
-                          setOfflineGuideMonth(selectedMonth);
-                        } else {
-                          setOfflineGuideMonth(null);
-                        }
-                      }}
-                      className="w-full min-h-[40px] px-3.5 py-2 rounded-xl bg-zinc-900/90 hover:bg-zinc-800 border border-zinc-800 text-zinc-300 hover:text-white font-semibold text-xs flex items-center justify-center gap-1.5 transition-colors"
-                    >
-                      <ExternalLink className="w-3.5 h-3.5 text-sky-400" />
-                      <span>Abrir versão externa no Google Docs (impressão)</span>
-                    </a>
-                    {offlineGuideMonth === selectedMonth && (
-                      <p
-                        role="status"
-                        className="text-xs text-amber-300 bg-amber-950/40 border border-amber-800/60 rounded-xl px-3 py-2 leading-relaxed"
-                      >
-                        Sem sinal de internet para o Google Docs externo. Toque em &ldquo;Ler Guia Completo&rdquo; acima para abrir a versão 100% offline no app.
-                      </p>
-                    )}
-                  </div>
-                )}
               </div>
             </section>
           )}

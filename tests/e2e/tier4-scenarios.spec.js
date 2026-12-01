@@ -30,7 +30,8 @@ test.describe('Tier 4 — Real-World End-to-End Scenarios (8 Journeys)', () => {
     const principles = page.getByRole('dialog', {
       name: 'Princípios Básicos da Hipertrofia e Guia do Mês',
     });
-    await expect(principles.locator('a[href*="docs.google.com/document"]')).toHaveCount(1);
+    await expect(principles.locator('a[href*="docs.google.com/document"]')).toHaveCount(0);
+    await expect(principles.getByRole('button', { name: /Ler Guia Completo/i })).toBeVisible();
     await principles.getByRole('button', { name: 'Fechar Princípios' }).click();
 
     const card = page
@@ -81,7 +82,8 @@ test.describe('Tier 4 — Real-World End-to-End Scenarios (8 Journeys)', () => {
       name: 'Princípios Básicos da Hipertrofia e Guia do Mês',
     });
     expect(await auditNoBlueLeaks(page)).toEqual([]);
-    await expect(modal.locator('a[href*="docs.google.com/document"]')).toHaveCount(1);
+    await expect(modal.locator('a[href*="docs.google.com/document"]')).toHaveCount(0);
+    await expect(modal.getByRole('button', { name: /Ler Guia Completo/i })).toBeVisible();
     await expect(modal).toContainText(/Chun-Li|Feminino/i);
     await modal.getByRole('button', { name: 'Fechar Princípios' }).click();
 

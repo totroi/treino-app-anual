@@ -21,6 +21,7 @@ import {
 } from '../services/durableStorage';
 import { normalizeWeightInput, parsePtBrNumber } from '../utils/numberFormat';
 import { getLocalDateKey, matchesLogScope } from '../utils/logScope';
+import { isTimeBasedExercise } from '../utils/exerciseNormalizer';
 
 export function useWorkoutLogs(username, selectedMonth, selectedWorkout) {
   const [initialLogsLoad] = useState(() =>
@@ -217,16 +218,18 @@ export function useWorkoutLogs(username, selectedMonth, selectedWorkout) {
 
   // Salva uma série SEM colapsar/concluir o card automaticamente e persiste sincronamente no localStorage
   const logSet = useCallback(
-    (canonicalKey, displayTitle, rawWeight, rawReps) => {
+    (canonicalKey, displayTitle, rawWeight, rawReps, options = {}) => {
       const cleanWeight = normalizeWeightInput(rawWeight);
       if (!cleanWeight && cleanWeight !== '0') return null;
+      const isTimeBased = options.unit === 's' || isTimeBasedExercise(canonicalKey);
 
       const activeCount = getTodaySetsCount(canonicalKey);
       const newLog = {
         id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
         date: new Date().toISOString(),
         weight: cleanWeight,
-        reps: rawReps ? String(rawReps).trim() : '',
+        reps: isTimeBased ? '' : rawReps ? String(rawReps).trim() : '',
+        ...(isTimeBased ? { unit: 's' } : {}),
         exerciseLabel: displayTitle,
         month: selectedMonth,
         workout: selectedWorkout,
@@ -571,7 +574,8 @@ export function useWorkoutLogs(username, selectedMonth, selectedWorkout) {
         latestWeight: parsePtBrNumber(latest.weight) || 0,
         latestDate: latest.date,
         delta,
-        totalEntries: entries.length
+        totalEntries: entries.length,
+        isTimeBased: isTimeBasedExercise(canonicalKey) || entries.some((e) => e.unit === 's')
       });
     });
 

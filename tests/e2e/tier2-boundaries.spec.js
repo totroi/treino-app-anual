@@ -556,9 +556,10 @@ test.describe('Tier 2 — Boundary, Negative & Edge Cases (F1–F10, 50 Cases)',
       const modal = page.getByRole('dialog', {
         name: 'Princípios Básicos da Hipertrofia e Guia do Mês',
       });
-      const link = modal.locator('a[href*="docs.google.com/document"]');
-      await expect(link).toHaveCount(1);
-      expect(await link.getAttribute('href')).toBe(normMod.MONTHLY_DOCS_FEMALE[month]);
+      await expect(modal.locator('a[href*="docs.google.com/document"]')).toHaveCount(0);
+      await expect(
+        modal.getByRole('button', { name: new RegExp(`Ler Guia Completo de ${month}`, 'i') })
+      ).toBeVisible();
       await modal.getByRole('button', { name: 'Fechar Princípios' }).click();
     }
   });

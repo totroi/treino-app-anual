@@ -18,7 +18,8 @@ import {
   ArrowRight,
   Trophy,
   FileText,
-  X
+  X,
+  Square
 } from 'lucide-react';
 import ExerciseSilhouette from './ExerciseSilhouette';
 import {
@@ -26,13 +27,20 @@ import {
   getCanonicalExerciseKey,
   getExerciseCompletionKey,
   isOptionalExercise,
+  isTimeBasedExercise,
   getRepsPlaceholder,
   parseRestSeconds,
   cleanAdvancedTechnique
 } from '../utils/exerciseNormalizer';
 import { findGlossaryEntriesForTechnique } from '../utils/glossaryData';
-import { formatWeightDisplay, parsePtBrNumber } from '../utils/numberFormat';
-import { TIMER_VOLUME_LEVELS } from '../utils/timerAudio';
+import {
+  formatWeightDisplay,
+  formatMetricValue,
+  formatStopwatchClock,
+  computeStopwatchElapsedSec,
+  parsePtBrNumber
+} from '../utils/numberFormat';
+import { TIMER_VOLUME_LEVELS, unlockTimerAudio } from '../utils/timerAudio';
 
 const ULTRA_ECO_IDLE_MS = 12 * 1000;
 const WAKELOCK_IDLE_RELEASE_MS = 90 * 1000;
@@ -52,25 +60,42 @@ function FocusScreensaverContent({
   isUltraEco,
   setIsUltraEco,
   setIsInputFocused,
+  setIsStopwatchRunning,
   infoOverlay,
   setInfoOverlay
 }) {
-  // Pré-preenche carga se já houver série ativa nesta sessão (continuidade rápida entre séries)
+  // Pré-preenche carga/tempo se já houver série ativa nesta sessão (continuidade rápida entre séries)
   const [weight, setWeight] = useState(() =>
     todaySetsCount > 0 && lastLog ? formatWeightDisplay(lastLog.weight) : ''
   );
   const [reps, setReps] = useState('');
   const [savedSuccess, setSavedSuccess] = useState(false);
+  const [swRunning, setSwRunning] = useState(false);
+  const [swElapsed, setSwElapsed] = useState(0);
   const savedFeedbackRef = useRef(null);
+  const swStartRef = useRef(null);
 
   useEffect(() => {
     return () => {
       if (savedFeedbackRef.current) clearTimeout(savedFeedbackRef.current);
+      setIsStopwatchRunning?.(false);
     };
-  }, []);
+  }, [setIsStopwatchRunning]);
+
+  useEffect(() => {
+    setIsStopwatchRunning?.(swRunning);
+    if (!swRunning) return undefined;
+    const id = setInterval(() => {
+      if (swStartRef.current) {
+        setSwElapsed(Math.max(0, Math.floor((Date.now() - swStartRef.current) / 1000)));
+      }
+    }, 200);
+    return () => clearInterval(id);
+  }, [swRunning, setIsStopwatchRunning]);
 
   const rawName = exercise['Exercício'] || '';
   const isOptional = isOptionalExercise(rawName);
+  const isTimeBased = isTimeBasedExercise(exercise);
   const displayName = getDisplayExerciseName(rawName);
   const canonicalKey = getCanonicalExerciseKey(rawName);
   const completionKey = getExerciseCompletionKey(exercise);
@@ -121,13 +146,13 @@ function FocusScreensaverContent({
   const handleQuickFillLast = () => {
     if (!lastLog) return;
     setWeight(formatWeightDisplay(lastLog.weight));
-    if (lastLog.reps) setReps(String(lastLog.reps));
+    if (!isTimeBased && lastLog.reps) setReps(String(lastLog.reps));
   };
 
   const handleQuickFillPr = () => {
     if (!prLog) return;
     setWeight(formatWeightDisplay(prLog.weight));
-    if (prLog.reps) setReps(String(prLog.reps));
+    if (!isTimeBased && prLog.reps) setReps(String(prLog.reps));
   };
 
   const handleJumpToPartner = () => {
@@ -138,23 +163,22 @@ function FocusScreensaverContent({
   };
 
   const lastLogLabel = lastLog
-    ? `${formatWeightDisplay(lastLog.weight)}kg${lastLog.reps ? `×${lastLog.reps}` : ''}`
+    ? `${formatMetricValue(lastLog.weight, isTimeBased)}${!isTimeBased && lastLog.reps ? `×${lastLog.reps}` : ''}`
     : '';
   const prLogLabel = prLog
-    ? `${formatWeightDisplay(prLog.weight)}kg${prLog.reps ? `×${prLog.reps}` : ''}`
+    ? `${formatMetricValue(prLog.weight, isTimeBased)}${!isTimeBased && prLog.reps ? `×${prLog.reps}` : ''}`
     : '';
   const isSameLastAndPr = Boolean(
     lastLog &&
       prLog &&
       formatWeightDisplay(lastLog.weight) === formatWeightDisplay(prLog.weight) &&
-      String(lastLog.reps || '') === String(prLog.reps || '')
+      (isTimeBased || String(lastLog.reps || '') === String(prLog.reps || ''))
   );
 
-  const handleSaveSetInFocus = (e) => {
-    if (e) e.preventDefault();
-    if (!canSave || !onSaveSet) return;
-    const saved = onSaveSet(canonicalKey, displayName, weight, reps, restSeconds, exercise);
-    if (!saved) return;
+  const commitFocusSave = (rawVal) => {
+    if (!onSaveSet) return false;
+    const saved = onSaveSet(canonicalKey, displayName, rawVal, isTimeBased ? '' : reps, restSeconds, exercise);
+    if (!saved) return false;
     if (typeof document !== 'undefined' && document.activeElement instanceof HTMLElement) {
       document.activeElement.blur();
     }
@@ -163,7 +187,7 @@ function FocusScreensaverContent({
     if (isPairFirstStep) {
       setReps('');
       handleJumpToPartner();
-      return;
+      return true;
     }
 
     timer.startTimer(restSeconds, false, displayName);
@@ -171,6 +195,29 @@ function FocusScreensaverContent({
     setSavedSuccess(true);
     if (savedFeedbackRef.current) clearTimeout(savedFeedbackRef.current);
     savedFeedbackRef.current = setTimeout(() => setSavedSuccess(false), 1800);
+    return true;
+  };
+
+  const handleSaveSetInFocus = (e) => {
+    if (e) e.preventDefault();
+    if (!canSave) return;
+    commitFocusSave(weight);
+  };
+
+  const handleStartFocusStopwatch = () => {
+    unlockTimerAudio();
+    swStartRef.current = Date.now();
+    setSwElapsed(0);
+    setSwRunning(true);
+  };
+
+  const handleStopFocusStopwatch = () => {
+    const secs = computeStopwatchElapsedSec(swStartRef.current, swElapsed);
+    swStartRef.current = null;
+    setSwRunning(false);
+    setSwElapsed(secs);
+    setWeight(String(secs));
+    commitFocusSave(String(secs));
   };
 
   const handleCompleteInFocus = () => {
@@ -474,49 +521,102 @@ function FocusScreensaverContent({
           onSubmit={handleSaveSetInFocus}
           className="w-full bg-black border border-zinc-900 rounded-2xl p-2.5 text-left space-y-2"
         >
-          <div className="grid grid-cols-2 gap-2">
-            <div>
-              <label
-                htmlFor="focus-weight"
-                className="text-[11px] text-zinc-500 font-semibold block mb-1"
-              >
-                Carga (kg)
-              </label>
-              <input
-                id="focus-weight"
-                type="text"
-                inputMode="decimal"
-                enterKeyHint="next"
-                placeholder={lastLog ? `${formatWeightDisplay(lastLog.weight)}` : 'ex: 80'}
-                value={weight}
-                onFocus={() => setIsInputFocused(true)}
-                onBlur={() => setIsInputFocused(false)}
-                onChange={(e) => setWeight(e.target.value)}
-                className="w-full min-h-[44px] px-3 py-1.5 rounded-xl border border-zinc-800/90 bg-black text-zinc-200 text-base placeholder-zinc-700 focus:border-sky-700 outline-none"
-              />
-            </div>
+          {isTimeBased ? (
+            <div className="grid grid-cols-12 gap-2 items-end">
+              <div className="col-span-5">
+                <label
+                  htmlFor="focus-weight"
+                  className="text-[11px] text-zinc-500 font-semibold block mb-1"
+                >
+                  Tempo (seg)
+                </label>
+                <input
+                  id="focus-weight"
+                  type="text"
+                  inputMode="numeric"
+                  enterKeyHint="done"
+                  placeholder={lastLog ? `${formatWeightDisplay(lastLog.weight)}` : '30'}
+                  value={weight}
+                  onFocus={() => setIsInputFocused(true)}
+                  onBlur={() => setIsInputFocused(false)}
+                  onChange={(e) => setWeight(e.target.value)}
+                  className="w-full min-h-[44px] px-3 py-1.5 rounded-xl border border-zinc-800/90 bg-black text-zinc-200 text-base placeholder-zinc-700 focus:border-emerald-700 outline-none"
+                />
+              </div>
 
-            <div>
-              <label
-                htmlFor="focus-reps"
-                className="text-[11px] text-zinc-500 font-semibold block mb-1"
-              >
-                Reps
-              </label>
-              <input
-                id="focus-reps"
-                type="text"
-                inputMode="numeric"
-                enterKeyHint="done"
-                placeholder={`ex: ${defaultRepsPlaceholder}`}
-                value={reps}
-                onFocus={() => setIsInputFocused(true)}
-                onBlur={() => setIsInputFocused(false)}
-                onChange={(e) => setReps(e.target.value)}
-                className="w-full min-h-[44px] px-3 py-1.5 rounded-xl border border-zinc-800/90 bg-black text-zinc-200 text-base placeholder-zinc-700 focus:border-sky-700 outline-none"
-              />
+              <div className="col-span-7">
+                {swRunning ? (
+                  <button
+                    type="button"
+                    data-testid="focus-vacuum-stop"
+                    onPointerDown={(e) => e.preventDefault()}
+                    onClick={handleStopFocusStopwatch}
+                    className="w-full min-h-[44px] px-3 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-600 text-white font-extrabold text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                  >
+                    <Square className="w-3.5 h-3.5 fill-current flex-shrink-0" />
+                    <span className="truncate font-mono">
+                      Parar &amp; Salvar ({formatStopwatchClock(swElapsed)})
+                    </span>
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    data-testid="focus-vacuum-start"
+                    onPointerDown={(e) => e.preventDefault()}
+                    onClick={handleStartFocusStopwatch}
+                    className="w-full min-h-[44px] px-3 py-1.5 rounded-xl bg-black hover:border-emerald-700 border border-emerald-800/80 text-emerald-400 font-extrabold text-xs flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                  >
+                    <Play className="w-3.5 h-3.5 fill-current flex-shrink-0" />
+                    <span>Começar Cronômetro</span>
+                  </button>
+                )}
+              </div>
             </div>
-          </div>
+          ) : (
+            <div className="grid grid-cols-2 gap-2">
+              <div>
+                <label
+                  htmlFor="focus-weight"
+                  className="text-[11px] text-zinc-500 font-semibold block mb-1"
+                >
+                  Carga (kg)
+                </label>
+                <input
+                  id="focus-weight"
+                  type="text"
+                  inputMode="decimal"
+                  enterKeyHint="next"
+                  placeholder={lastLog ? `${formatWeightDisplay(lastLog.weight)}` : 'ex: 80'}
+                  value={weight}
+                  onFocus={() => setIsInputFocused(true)}
+                  onBlur={() => setIsInputFocused(false)}
+                  onChange={(e) => setWeight(e.target.value)}
+                  className="w-full min-h-[44px] px-3 py-1.5 rounded-xl border border-zinc-800/90 bg-black text-zinc-200 text-base placeholder-zinc-700 focus:border-sky-700 outline-none"
+                />
+              </div>
+
+              <div>
+                <label
+                  htmlFor="focus-reps"
+                  className="text-[11px] text-zinc-500 font-semibold block mb-1"
+                >
+                  Reps
+                </label>
+                <input
+                  id="focus-reps"
+                  type="text"
+                  inputMode="numeric"
+                  enterKeyHint="done"
+                  placeholder={`ex: ${defaultRepsPlaceholder}`}
+                  value={reps}
+                  onFocus={() => setIsInputFocused(true)}
+                  onBlur={() => setIsInputFocused(false)}
+                  onChange={(e) => setReps(e.target.value)}
+                  className="w-full min-h-[44px] px-3 py-1.5 rounded-xl border border-zinc-800/90 bg-black text-zinc-200 text-base placeholder-zinc-700 focus:border-sky-700 outline-none"
+                />
+              </div>
+            </div>
+          )}
 
           <div className="flex items-center gap-2">
             <button
@@ -565,8 +665,8 @@ function FocusScreensaverContent({
               <span className="flex items-center gap-1 truncate">
                 <CheckCircle2 className="w-3.5 h-3.5 flex-shrink-0" />
                 <span className="truncate">
-                  Série #{todaySetsCount} registrada ({formatWeightDisplay(lastLog.weight)}kg
-                  {lastLog.reps ? ` × ${lastLog.reps}` : ''})
+                  Série #{todaySetsCount} registrada ({formatMetricValue(lastLog.weight, isTimeBased)}
+                  {!isTimeBased && lastLog.reps ? ` × ${lastLog.reps}` : ''})
                 </span>
               </span>
             </div>
@@ -849,6 +949,7 @@ export default function FocusScreensaver(props) {
   const isFemale = String(sexo || 'M').trim().toUpperCase() === 'F';
   const [isUltraEco, setIsUltraEco] = useState(false);
   const [isInputFocused, setIsInputFocused] = useState(false);
+  const [isStopwatchRunning, setIsStopwatchRunning] = useState(false);
   const [infoOverlay, setInfoOverlay] = useState(null);
 
   const wakeLockRef = useRef(null);
@@ -864,9 +965,9 @@ export default function FocusScreensaver(props) {
     };
   }, [isOpen]);
 
-  // Auto-Dim em 2 estágios (12s sem toque, sem input focado e sem overlay -> Ultra Eco OLED)
+  // Auto-Dim em 2 estágios (12s sem toque, sem input focado, sem cronômetro isométrico ativo e sem overlay -> Ultra Eco OLED)
   useEffect(() => {
-    if (!isOpen || isUltraEco || isInputFocused || infoOverlay || timer.isAlarmRinging) return;
+    if (!isOpen || isUltraEco || isInputFocused || isStopwatchRunning || infoOverlay || timer.isAlarmRinging) return;
 
     let idleId = null;
     const armIdleTimer = () => {
@@ -886,7 +987,7 @@ export default function FocusScreensaver(props) {
       events.forEach((ev) => window.removeEventListener(ev, armIdleTimer));
       window.removeEventListener('scroll', armIdleTimer, { capture: true });
     };
-  }, [isOpen, isUltraEco, isInputFocused, infoOverlay, timer.isAlarmRinging]);
+  }, [isOpen, isUltraEco, isInputFocused, isStopwatchRunning, infoOverlay, timer.isAlarmRinging]);
 
   // WakeLock conservador (persiste sem remount ao alternar 1/2 <-> 2/2 — R7/R8)
   useEffect(() => {
@@ -986,6 +1087,7 @@ export default function FocusScreensaver(props) {
       isUltraEco={isUltraEco}
       setIsUltraEco={setIsUltraEco}
       setIsInputFocused={setIsInputFocused}
+      setIsStopwatchRunning={setIsStopwatchRunning}
       infoOverlay={infoOverlay}
       setInfoOverlay={setInfoOverlay}
     />
