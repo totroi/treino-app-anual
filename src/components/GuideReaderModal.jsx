@@ -281,6 +281,16 @@ export default function GuideReaderModal({
     };
   }, [isOpen, sexo, activeMonth, requestKey]);
 
+  // Trava o scroll da página de fundo enquanto o leitor estiver aberto (mesmo se aberto direto sem PrinciplesModal)
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [isOpen]);
+
   // Captura Escape com prioridade sobre o PrinciplesModal de fundo
   useEffect(() => {
     if (!isOpen) return;

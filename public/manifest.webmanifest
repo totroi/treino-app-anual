@@ -1,6 +1,7 @@
 {
   "name": "IronTracker — Hipertrofia Anual",
   "short_name": "IronTracker",
+  "id": "/",
   "description": "Periodização anual de hipertrofia Golden Era em Liga Leve com histórico local, cronômetro e Modo Foco OLED.",
   "start_url": "/",
   "display": "standalone",

@@ -47,6 +47,7 @@ import FocusScreensaver from './components/FocusScreensaver';
 import RestTimer from './components/RestTimer';
 
 const AdminTrackingModal = lazy(() => import('./components/AdminTrackingModal'));
+const GuideReaderModal = lazy(() => import('./components/GuideReaderModal'));
 
 function AuthenticatedWorkspace({ currentUser, onLogout, pwaUpdate }) {
   const [selectedMonth, setSelectedMonth] = useState(getCurrentMonthName());
@@ -59,6 +60,7 @@ function AuthenticatedWorkspace({ currentUser, onLogout, pwaUpdate }) {
   const [showUserMenu, setShowUserMenu] = useState(false);
   const [showResultsModal, setShowResultsModal] = useState(false);
   const [showAdminTracking, setShowAdminTracking] = useState(false);
+  const [isGuideReaderOpen, setIsGuideReaderOpen] = useState(false);
   const [principlesState, setPrinciplesState] = useState({
     isOpen: false,
     section: null,
@@ -441,6 +443,7 @@ function AuthenticatedWorkspace({ currentUser, onLogout, pwaUpdate }) {
     isScreensaverOpen,
     isBlockedByModal:
       principlesState.isOpen ||
+      isGuideReaderOpen ||
       showResultsModal ||
       showAdminTracking ||
       showUserMenu ||
@@ -675,7 +678,7 @@ function AuthenticatedWorkspace({ currentUser, onLogout, pwaUpdate }) {
         availableMonths={availableMonths}
         selectedMonth={effectiveMonth}
         onSelectMonth={handleSelectMonth}
-        onOpenMonthGuide={() => openPrinciplesSection('guia-mes')}
+        onOpenMonthGuide={() => setIsGuideReaderOpen(true)}
         onOpenPrinciples={() => openPrinciplesSection(null)}
         uiScale={uiScale}
       />
@@ -940,6 +943,19 @@ function AuthenticatedWorkspace({ currentUser, onLogout, pwaUpdate }) {
         selectedMonth={effectiveMonth}
         sexo={currentUser?.sexo}
       />
+
+      {/* Leitor Completo Offline do Guia do Mês (acesso direto pelo botão Guia) */}
+      {isGuideReaderOpen && (
+        <Suspense fallback={null}>
+          <GuideReaderModal
+            key={`${currentUser?.sexo || 'M'}-${effectiveMonth}`}
+            isOpen={isGuideReaderOpen}
+            onClose={() => setIsGuideReaderOpen(false)}
+            initialMonth={effectiveMonth}
+            sexo={currentUser?.sexo}
+          />
+        </Suspense>
+      )}
 
       {/* Modo Foco OLED (Screensaver Interativo sem remount de WakeLock ao alternar 1/2 <-> 2/2) */}
       <FocusScreensaver

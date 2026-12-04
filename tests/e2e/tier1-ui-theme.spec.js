@@ -195,7 +195,7 @@ test.describe('Tier 1 — Storage, Methodology, Pink Theme, Favicon & SVG (F6–
     await page.goto('/');
     await loginViaUI(page, creds);
     await selectMonth(page, 'Fevereiro');
-    await page.getByRole('button', { name: /^Guia/i }).click();
+    await page.getByRole('button', { name: 'Princípios' }).click();
 
     const modal = page.getByRole('dialog', {
       name: 'Princípios Básicos da Hipertrofia e Guia do Mês',

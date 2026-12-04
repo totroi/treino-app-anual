@@ -26,7 +26,7 @@ test.describe('Tier 4 — Real-World End-to-End Scenarios (8 Journeys)', () => {
     expect((await inspectElementColor(activeChip, 'backgroundColor')).isBlue).toBe(true);
 
     await selectMonth(page, 'Fevereiro');
-    await page.getByRole('button', { name: /^Guia/i }).click();
+    await page.getByRole('button', { name: 'Princípios' }).click();
     const principles = page.getByRole('dialog', {
       name: 'Princípios Básicos da Hipertrofia e Guia do Mês',
     });

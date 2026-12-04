@@ -552,7 +552,7 @@ test.describe('Tier 2 — Boundary, Negative & Edge Cases (F1–F10, 50 Cases)',
 
     for (const month of ['Fevereiro', 'Abril', 'Julho', 'Janeiro']) {
       await selectMonth(page, month);
-      await page.getByRole('button', { name: /^Guia/i }).click();
+      await page.getByRole('button', { name: 'Princípios' }).click();
       const modal = page.getByRole('dialog', {
         name: 'Princípios Básicos da Hipertrofia e Guia do Mês',
       });

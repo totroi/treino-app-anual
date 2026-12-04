@@ -659,7 +659,7 @@ test.describe('R1–R8 Enhancements & Methodological Coherence', () => {
     await page.goto('/');
     await loginViaUI(page, creds);
     await selectMonth(page, 'Fevereiro');
-    await page.getByRole('button', { name: /^Guia/i }).click();
+    await page.getByRole('button', { name: 'Princípios' }).click();
 
     const modal = page.getByRole('dialog', {
       name: 'Princípios Básicos da Hipertrofia e Guia do Mês'
@@ -920,5 +920,106 @@ test.describe('R1–R8 Enhancements & Methodological Coherence', () => {
     await pwaModal.click({ position: { x: 8, y: 8 } });
     await expect(pwaModal).toHaveCount(0);
     await expect(page.getByRole('dialog', { name: 'Menu do Perfil e Preferências' })).toBeVisible();
+  });
+
+  test('R1 PWA Install shows browser-to-icon login hint, iOS login-after-install guidance, pre-install Pink icon selector, and female ProfileDrawer tip', async ({
+    page,
+    browser
+  }) => {
+    // 1. Default browser LoginScreen banner shows non-standalone icon opening hint
+    await page.goto('/');
+    await expect(page.getByTestId('pwa-login-hint')).toContainText(/Feche o navegador e abra pelo ícone/i);
+
+    // Pre-install icon selector toggles apple-touch-icon href between default and pink
+    await page.getByTestId('pwa-install-cta').click();
+    const modal = page.getByTestId('pwa-install-modal');
+    await expect(modal).toBeVisible();
+    await expect(modal.getByTestId('pwa-icon-theme-selector')).toBeVisible();
+
+    await modal.getByTestId('pwa-icon-theme-pink').click();
+    expect(await page.locator('link[rel="apple-touch-icon"]').getAttribute('href')).toBe(
+      '/apple-touch-icon-pink.png'
+    );
+
+    await modal.getByTestId('pwa-icon-theme-default').click();
+    expect(await page.locator('link[rel="apple-touch-icon"]').getAttribute('href')).toBe(
+      '/apple-touch-icon.png'
+    );
+    await page.keyboard.press('Escape');
+
+    // 2. iOS Safari context shows specific Safari isolated-storage login hint
+    const iosCtx = await browser.newContext({
+      userAgent:
+        'Mozilla/5.0 (iPhone; CPU iPhone OS 17_5 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.5 Mobile/15E148 Safari/604.1',
+      hasTouch: true,
+      isMobile: true
+    });
+    const iosPage = await iosCtx.newPage();
+    await iosPage.goto('/');
+    await expect(iosPage.getByTestId('pwa-login-hint')).toContainText(/adicione à Tela de Início primeiro/i);
+    await iosCtx.close();
+
+    // 3. Female user in non-standalone browser sees ProfileDrawer icon tip and preselected Rosa icon in modal
+    const fCreds = getFemaleCredentials();
+    await loginViaUI(page, fCreds);
+    await page.getByRole('button', { name: 'Abrir menu do perfil' }).click();
+    await expect(page.getByTestId('profile-female-icon-tip')).toContainText(/salvo na cor rosa/i);
+    await page.getByRole('button', { name: /Adicionar à Tela de Início/i }).click();
+    await expect(modal.getByTestId('pwa-icon-theme-pink')).toHaveAttribute('aria-pressed', 'true');
+    expect(
+      await auditNoBlueLeaks(page, { rootSelector: '[data-testid="pwa-install-modal"]' })
+    ).toEqual([]);
+  });
+
+  test('R2 & R3 Guia opens GuideReaderModal directly on selected month while PrinciplesModal shows reactive horizontal scroll indicator with zero blue leaks', async ({
+    page
+  }) => {
+    const fCreds = getFemaleCredentials();
+    await page.setViewportSize({ width: 375, height: 667 });
+    await page.goto('/');
+    await loginViaUI(page, fCreds);
+    await selectMonth(page, 'Julho');
+
+    // "Guia" opens GuideReaderModal directly without PrinciplesModal behind it
+    await page.getByRole('button', { name: /^Guia/i }).click();
+    const directReader = page.getByRole('dialog', {
+      name: 'Leitor do Guia Mensal de Julho'
+    });
+    await expect(directReader).toBeVisible();
+    await expect(
+      page.getByRole('dialog', { name: 'Princípios Básicos da Hipertrofia e Guia do Mês' })
+    ).toHaveCount(0);
+    await page.keyboard.press('Escape');
+    await expect(directReader).toHaveCount(0);
+
+    // "Princípios" opens PrinciplesModal with reactive horizontal scroll indicator on mobile
+    await page.getByRole('button', { name: 'Princípios' }).click();
+    const principles = page.getByRole('dialog', {
+      name: 'Princípios Básicos da Hipertrofia e Guia do Mês'
+    });
+    await expect(principles).toBeVisible();
+
+    const navScroller = principles.getByTestId('principles-nav-scroll');
+    const canOverflow = await navScroller.evaluate((el) => el.scrollWidth > el.clientWidth);
+    expect(canOverflow).toBe(true);
+
+    const rightArrow = principles.getByTestId('principles-nav-scroll-right');
+    await expect(rightArrow).toBeVisible();
+    await rightArrow.click();
+    await page.waitForTimeout(350);
+    expect(await navScroller.evaluate((el) => el.scrollLeft)).toBeGreaterThan(0);
+
+    // Scrolling all the way to the end ("Glossário") hides the right fade + arrow cleanly
+    await navScroller.evaluate((el) => {
+      el.scrollLeft = el.scrollWidth;
+      el.dispatchEvent(new Event('scroll'));
+    });
+    await expect(rightArrow).toHaveCount(0);
+
+    expect(
+      await auditNoBlueLeaks(page, {
+        rootSelector: '[role="dialog"][aria-label="Princípios Básicos da Hipertrofia e Guia do Mês"]'
+      })
+    ).toEqual([]);
   });
 });

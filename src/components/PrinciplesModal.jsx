@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useMemo, lazy, Suspense } from 'react';
+import React, { useState, useEffect, useRef, useMemo, useCallback, lazy, Suspense } from 'react';
 import {
   X,
   Flame,
@@ -15,6 +15,7 @@ import {
   Droplets,
   ChevronDown,
   ChevronUp,
+  ChevronRight,
   FileText,
   HelpCircle,
   Search
@@ -271,6 +272,40 @@ export default function PrinciplesModal({
   const [glossaryQuery, setGlossaryQuery] = useState('');
   const [isReaderOpen, setIsReaderOpen] = useState(false);
   const scrollContainerRef = useRef(null);
+  const navScrollRef = useRef(null);
+  const [navScrollState, setNavScrollState] = useState({
+    canScrollLeft: false,
+    canScrollRight: false
+  });
+
+  const updateNavScrollState = useCallback(() => {
+    const el = navScrollRef.current;
+    if (!el) return;
+    const canScrollLeft = el.scrollLeft > 4;
+    const canScrollRight = el.scrollLeft + el.clientWidth < el.scrollWidth - 4;
+    setNavScrollState((prev) =>
+      prev.canScrollLeft === canScrollLeft && prev.canScrollRight === canScrollRight
+        ? prev
+        : { canScrollLeft, canScrollRight }
+    );
+  }, []);
+
+  useEffect(() => {
+    if (!isOpen) return undefined;
+    const rafId = requestAnimationFrame(updateNavScrollState);
+    const el = navScrollRef.current;
+    let resizeObserver = null;
+    if (el && typeof ResizeObserver !== 'undefined') {
+      resizeObserver = new ResizeObserver(updateNavScrollState);
+      resizeObserver.observe(el);
+    }
+    window.addEventListener('resize', updateNavScrollState);
+    return () => {
+      cancelAnimationFrame(rafId);
+      if (resizeObserver) resizeObserver.disconnect();
+      window.removeEventListener('resize', updateNavScrollState);
+    };
+  }, [isOpen, updateNavScrollState]);
 
   const toggleSection = (key) => {
     setExpandedSections((prev) => ({ ...prev, [key]: !prev[key] }));
@@ -386,18 +421,57 @@ export default function PrinciplesModal({
             </button>
           </div>
 
-          {/* Barra horizontal de navegação rápida (>= 40px altura) */}
-          <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar mt-3 pb-0.5">
-            {NAV_ITEMS.map((nav) => (
-              <button
-                key={nav.id}
-                type="button"
-                onClick={() => scrollToSection(nav.id)}
-                className={`min-h-[40px] px-3 rounded-xl text-xs font-bold whitespace-nowrap border transition-all active:scale-95 cursor-pointer ${nav.color}`}
-              >
-                {nav.label}
-              </button>
-            ))}
+          {/* Barra horizontal de navegação rápida (>= 40px altura) com fade e seta reativos ao scroll */}
+          <div className="relative mt-3">
+            <div
+              ref={navScrollRef}
+              data-testid="principles-nav-scroll"
+              onScroll={updateNavScrollState}
+              className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5 pr-9"
+            >
+              {NAV_ITEMS.map((nav) => (
+                <button
+                  key={nav.id}
+                  type="button"
+                  onClick={(e) => {
+                    scrollToSection(nav.id);
+                    e.currentTarget.scrollIntoView({
+                      behavior: 'smooth',
+                      inline: 'center',
+                      block: 'nearest'
+                    });
+                  }}
+                  className={`min-h-[40px] px-3 rounded-xl text-xs font-bold whitespace-nowrap border transition-all active:scale-95 cursor-pointer flex-shrink-0 ${nav.color}`}
+                >
+                  {nav.label}
+                </button>
+              ))}
+            </div>
+
+            {navScrollState.canScrollLeft && (
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-y-0 left-0 w-6 bg-gradient-to-r from-zinc-950 to-transparent"
+              />
+            )}
+
+            {navScrollState.canScrollRight && (
+              <>
+                <div
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-y-0 right-0 w-12 bg-gradient-to-l from-zinc-950 via-zinc-950/90 to-transparent"
+                />
+                <button
+                  type="button"
+                  data-testid="principles-nav-scroll-right"
+                  aria-label="Ver mais seções à direita"
+                  onClick={() => navScrollRef.current?.scrollBy({ left: 160, behavior: 'smooth' })}
+                  className="absolute right-0 top-1/2 -translate-y-1/2 w-8 h-8 rounded-full bg-zinc-900/95 border border-zinc-700 text-zinc-200 hover:bg-zinc-800 flex items-center justify-center shadow-lg cursor-pointer"
+                >
+                  <ChevronRight className="w-4 h-4" />
+                </button>
+              </>
+            )}
           </div>
         </div>
 

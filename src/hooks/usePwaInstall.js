@@ -117,6 +117,7 @@ export function usePwaInstall() {
 
   useEffect(() => {
     if (typeof window === 'undefined') return undefined;
+    let cancelled = false;
 
     const handlePromptReady = () => {
       setDeferredPrompt(window.__irontrackerInstallPrompt || null);
@@ -128,6 +129,19 @@ export function usePwaInstall() {
     const handleStandaloneChange = () => {
       setIsStandalone(isRunningStandalone(window));
     };
+
+    if (typeof navigator !== 'undefined' && typeof navigator.getInstalledRelatedApps === 'function') {
+      Promise.resolve()
+        .then(() => navigator.getInstalledRelatedApps())
+        .then((apps) => {
+          if (!cancelled && Array.isArray(apps) && apps.length > 0) {
+            setIsInstalled(true);
+          }
+        })
+        .catch(() => {
+          // ignore
+        });
+    }
 
     window.addEventListener('irontracker:install-prompt-ready', handlePromptReady);
     window.addEventListener('irontracker:app-installed', handleInstalled);
@@ -143,6 +157,7 @@ export function usePwaInstall() {
     }
 
     return () => {
+      cancelled = true;
       window.removeEventListener('irontracker:install-prompt-ready', handlePromptReady);
       window.removeEventListener('irontracker:app-installed', handleInstalled);
       if (mql) {

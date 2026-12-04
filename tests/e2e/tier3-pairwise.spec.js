@@ -67,7 +67,7 @@ test.describe('Tier 3 — Pairwise Combinatorial Tests (18 Cases)', () => {
     await expect(page.getByText(/Par 1/)).toBeVisible();
     expect(await page.locator('link[rel="icon"]').getAttribute('href')).toBe('/favicon.svg');
 
-    await page.getByRole('button', { name: /^Guia/i }).click();
+    await page.getByRole('button', { name: 'Princípios' }).click();
     const modal = page.getByRole('dialog', {
       name: 'Princípios Básicos da Hipertrofia e Guia do Mês',
     });

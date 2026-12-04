@@ -1,4 +1,4 @@
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import {
   X,
   Smartphone,
@@ -10,6 +10,26 @@ import {
   Download,
   ExternalLink
 } from 'lucide-react';
+
+function readCurrentAppleIconTheme() {
+  if (typeof document === 'undefined') return 'default';
+  const href = document.querySelector('link[rel="apple-touch-icon"]')?.getAttribute('href') || '';
+  return href.includes('pink') ? 'pink' : 'default';
+}
+
+function setAppleTouchIconHref(theme) {
+  if (typeof document === 'undefined') return;
+  const href = theme === 'pink' ? '/apple-touch-icon-pink.png' : '/apple-touch-icon.png';
+  let link = document.querySelector('link[rel="apple-touch-icon"]');
+  if (!link && document.head) {
+    link = document.createElement('link');
+    link.setAttribute('rel', 'apple-touch-icon');
+    document.head.appendChild(link);
+  }
+  if (link) {
+    link.setAttribute('href', href);
+  }
+}
 
 export default function PwaInstallModal({ isOpen, onClose, pwaInstall }) {
   useEffect(() => {
@@ -30,6 +50,17 @@ export default function PwaInstallModal({ isOpen, onClose, pwaInstall }) {
   }, [isOpen, onClose]);
 
   if (!isOpen || !pwaInstall) return null;
+
+  return <PwaInstallModalContent onClose={onClose} pwaInstall={pwaInstall} />;
+}
+
+function PwaInstallModalContent({ onClose, pwaInstall }) {
+  const [selectedIconTheme, setSelectedIconTheme] = useState(readCurrentAppleIconTheme);
+
+  const handleSelectIconTheme = (theme) => {
+    setSelectedIconTheme(theme);
+    setAppleTouchIconHref(theme);
+  };
 
   const {
     platformKind,
@@ -135,9 +166,9 @@ export default function PwaInstallModal({ isOpen, onClose, pwaInstall }) {
               <Check className="w-4 h-4" />
             </div>
             <div>
-              <div className="font-extrabold text-white">3. Toque em Adicionar</div>
+              <div className="font-extrabold text-white">3. Toque em Adicionar e abra pelo ícone</div>
               <p className="text-zinc-400 mt-0.5 leading-relaxed">
-                Abra o IronTracker pelo novo ícone para ter tela cheia OLED, alarme confiável e modo offline.
+                O app não abre sozinho após adicionar: saia do Safari e abra o IronTracker pelo novo ícone na Tela de Início (tela cheia OLED e modo offline).
               </p>
             </div>
           </div>
@@ -167,7 +198,7 @@ export default function PwaInstallModal({ isOpen, onClose, pwaInstall }) {
             <div>
               <div className="font-extrabold text-white">2. Adicionar à Tela de Início → Adicionar</div>
               <p className="text-zinc-400 mt-0.5 leading-relaxed">
-                Dica: no iPhone, instalar pelo <strong className="text-zinc-200">Safari</strong> oferece a experiência mais estável em segundo plano.
+                Depois de adicionar, saia do navegador e abra pelo ícone na Tela de Início (ele não abre sozinho). Dica: no iPhone, instalar pelo <strong className="text-zinc-200">Safari</strong> oferece a experiência mais estável em segundo plano.
               </p>
             </div>
           </div>
@@ -206,7 +237,7 @@ export default function PwaInstallModal({ isOpen, onClose, pwaInstall }) {
             <div>
               <div className="font-extrabold text-white">2. Instalar aplicativo / Adicionar à tela inicial</div>
               <p className="text-zinc-400 mt-0.5 leading-relaxed">
-                Confirme para criar o atalho em tela cheia na sua tela inicial.
+                Confirme para criar o atalho em tela cheia. O app não abre sozinho: saia do navegador e toque no ícone criado na Tela de Início.
               </p>
             </div>
           </div>
@@ -217,14 +248,19 @@ export default function PwaInstallModal({ isOpen, onClose, pwaInstall }) {
     return (
       <div className="space-y-2.5 text-xs text-zinc-200">
         {canPromptNative && (
-          <button
-            type="button"
-            onClick={handleNativeInstall}
-            className="w-full min-h-[48px] px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-extrabold text-sm flex items-center justify-center gap-2 cursor-pointer"
-          >
-            <Download className="w-4 h-4" />
-            <span>Instalar App Agora (1 clique)</span>
-          </button>
+          <>
+            <button
+              type="button"
+              onClick={handleNativeInstall}
+              className="w-full min-h-[48px] px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white font-extrabold text-sm flex items-center justify-center gap-2 cursor-pointer"
+            >
+              <Download className="w-4 h-4" />
+              <span>Instalar App Agora (1 clique)</span>
+            </button>
+            <p className="text-[11px] text-zinc-400 leading-relaxed px-1">
+              Após confirmar a instalação, o app não abre sozinho: feche o navegador e abra pelo ícone IronTracker na Tela de Início.
+            </p>
+          </>
         )}
         <div className="p-3 rounded-xl bg-black border border-zinc-800 flex items-start gap-3">
           <div className="w-8 h-8 rounded-xl bg-zinc-900 border border-zinc-700 flex items-center justify-center text-sky-400 flex-shrink-0">
@@ -251,7 +287,7 @@ export default function PwaInstallModal({ isOpen, onClose, pwaInstall }) {
       data-testid="pwa-install-modal"
     >
       <div
-        className="w-full max-w-sm bg-zinc-950 border-t sm:border border-zinc-800 rounded-t-3xl sm:rounded-2xl shadow-2xl overflow-hidden"
+        className="w-full max-w-sm max-h-[90dvh] bg-zinc-950 border-t sm:border border-zinc-800 rounded-t-3xl sm:rounded-2xl shadow-2xl flex flex-col overflow-hidden"
         onClick={(e) => e.stopPropagation()}
       >
         <div className="flex items-center justify-between gap-3 px-4 py-3.5 border-b border-zinc-800">
@@ -277,7 +313,47 @@ export default function PwaInstallModal({ isOpen, onClose, pwaInstall }) {
           </button>
         </div>
 
-        <div className="p-4 space-y-3 pb-[calc(1rem+env(safe-area-inset-bottom))]">
+        <div className="p-4 space-y-3 overflow-y-auto pb-[calc(1rem+env(safe-area-inset-bottom))]">
+          <div
+            data-testid="pwa-icon-theme-selector"
+            className="p-3 rounded-xl bg-black border border-zinc-800 space-y-2"
+          >
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-xs font-bold text-zinc-200">Ícone na Tela de Início</span>
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  data-testid="pwa-icon-theme-default"
+                  onClick={() => handleSelectIconTheme('default')}
+                  aria-pressed={selectedIconTheme === 'default'}
+                  className={`min-h-[40px] px-3 py-1 rounded-lg text-xs font-bold border transition-colors cursor-pointer ${
+                    selectedIconTheme === 'default'
+                      ? 'bg-zinc-900 border-zinc-500 text-white'
+                      : 'bg-black border-zinc-800 text-zinc-400 hover:border-zinc-700'
+                  }`}
+                >
+                  Padrão
+                </button>
+                <button
+                  type="button"
+                  data-testid="pwa-icon-theme-pink"
+                  onClick={() => handleSelectIconTheme('pink')}
+                  aria-pressed={selectedIconTheme === 'pink'}
+                  className={`min-h-[40px] px-3 py-1 rounded-lg text-xs font-bold border transition-colors cursor-pointer ${
+                    selectedIconTheme === 'pink'
+                      ? 'bg-pink-950/60 border-pink-600 text-pink-200'
+                      : 'bg-black border-zinc-800 text-zinc-400 hover:border-zinc-700'
+                  }`}
+                >
+                  Rosa
+                </button>
+              </div>
+            </div>
+            <p className="text-[11px] text-zinc-400 leading-snug">
+              O ícone da Tela de Início no iOS/Android é fixado na instalação e não muda sozinho após o login. No iPhone/iPad, escolha o ícone acima antes de adicionar.
+            </p>
+          </div>
+
           {renderSteps()}
         </div>
       </div>
