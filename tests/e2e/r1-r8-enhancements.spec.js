@@ -748,9 +748,17 @@ test.describe('R1–R8 Enhancements & Methodological Coherence', () => {
     await selectMonth(page, 'Fevereiro');
     await selectWorkoutTab(page, 'A');
 
-    // Card 2/2 shows Voltar p/ 1/2 alongside Iniciar 75s
+    // Card 2/2 shows Iniciar 75s stacked vertically above Voltar p/ 1/2 (not side-by-side)
     const secondCard = page.locator('article').nth(1);
-    await expect(secondCard.getByTestId('card-back-to-first')).toBeVisible();
+    const startRestBtn = secondCard.getByRole('button', { name: /Iniciar 75s/i });
+    const backToFirstBtn = secondCard.getByTestId('card-back-to-first');
+    await expect(startRestBtn).toBeVisible();
+    await expect(backToFirstBtn).toBeVisible();
+    const startBox = await startRestBtn.boundingBox();
+    const backBox = await backToFirstBtn.boundingBox();
+    expect(startBox).not.toBeNull();
+    expect(backBox).not.toBeNull();
+    expect(backBox.y).toBeGreaterThanOrEqual(startBox.y + startBox.height - 1);
 
     // Open 1/2 -> save 1/2 -> auto-advance 2/2 -> save 2/2 -> alarm finishes -> PARAR ALARME keeps return CTA
     await page.locator('article').first().getByRole('button', { name: /Abrir Modo Foco OLED para/i }).click();
