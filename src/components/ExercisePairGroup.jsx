@@ -57,7 +57,7 @@ export default function ExercisePairGroup({
             type="button"
             onClick={() => onOpenTechniqueHelp(pairType)}
             aria-label={`Entender ${pairType} no glossário`}
-            className="min-w-[40px] min-h-[40px] flex items-center justify-center rounded-xl text-amber-300 hover:bg-amber-950/60 flex-shrink-0 cursor-pointer"
+            className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl text-amber-300 hover:bg-amber-950/60 flex-shrink-0 cursor-pointer"
             title={`Ler sobre ${pairType}`}
           >
             <HelpCircle className="w-4 h-4" />

@@ -159,6 +159,7 @@ function AuthenticatedWorkspace({ currentUser, onLogout, pwaUpdate }) {
   const handleSelectMonth = (month) => {
     setSelectedMonth(month);
     setSelectedMuscleGroup('TODOS');
+    setStatusFilter('TODOS');
     setSearchQuery('');
     setFocusedExercise(null);
     setIsScreensaverOpen(false);
@@ -167,6 +168,7 @@ function AuthenticatedWorkspace({ currentUser, onLogout, pwaUpdate }) {
   const handleSelectWorkout = (workout) => {
     setSelectedWorkout(workout);
     setSelectedMuscleGroup('TODOS');
+    setStatusFilter('TODOS');
     setSearchQuery('');
     setFocusedExercise(null);
     setIsScreensaverOpen(false);
@@ -207,23 +209,10 @@ function AuthenticatedWorkspace({ currentUser, onLogout, pwaUpdate }) {
     });
   }, []);
 
-  useFocusAutoDim({
-    enabled: !autoDimPaused,
-    focusedExercise,
-    screensaverDelay,
-    isScreensaverOpen,
-    isBlockedByModal:
-      principlesState.isOpen ||
-      showResultsModal ||
-      showAdminTracking ||
-      showUserMenu ||
-      Boolean(resetModalTab),
-    onTriggerScreensaver: () => setIsScreensaverOpen(true)
-  });
-
-  // R5: Telemetria agregada anônima (1x session_start + heartbeat throttled >= 5 min + visibilitychange)
-  const completedCountToday = logs.completedExercises?.length || 0;
-  const setsLoggedToday = logs.summaryStats?.setsToday || 0;
+  // R5: Telemetria agregada anônima de atletas (exclui admin, retry online, heartbeat periódico + pagehide)
+  const isTrackingExcluded = String(currentUser?.role || '').trim().toLowerCase() === 'admin';
+  const completedCountToday = logs.completedExercisesTodayCount || 0;
+  const setsLoggedToday = logs.setsLoggedToday || 0;
   const trackingSnapshotRef = useRef({
     sexo: currentUser?.sexo,
     month: effectiveMonth,
@@ -243,23 +232,44 @@ function AuthenticatedWorkspace({ currentUser, onLogout, pwaUpdate }) {
   }, [currentUser?.sexo, effectiveMonth, selectedWorkout, completedCountToday, setsLoggedToday]);
 
   useEffect(() => {
+    if (isTrackingExcluded) return undefined;
     trackSessionStart(trackingSnapshotRef.current);
-  }, []);
+    const handleOnline = () => {
+      trackSessionStart(trackingSnapshotRef.current);
+    };
+    window.addEventListener('online', handleOnline);
+    return () => window.removeEventListener('online', handleOnline);
+  }, [isTrackingExcluded]);
 
   useEffect(() => {
+    if (isTrackingExcluded) return;
     if (completedCountToday === 0 && setsLoggedToday === 0) return;
     trackProgressHeartbeat(trackingSnapshotRef.current);
-  }, [completedCountToday, setsLoggedToday, effectiveMonth, selectedWorkout]);
+  }, [isTrackingExcluded, completedCountToday, setsLoggedToday, effectiveMonth, selectedWorkout]);
 
   useEffect(() => {
+    if (isTrackingExcluded) return undefined;
+    const intervalId = setInterval(() => {
+      if (document.visibilityState === 'visible') {
+        trackProgressHeartbeat(trackingSnapshotRef.current);
+      }
+    }, 5 * 60 * 1000);
+    const flushOnExit = () => {
+      trackProgressHeartbeat(trackingSnapshotRef.current, { force: true, keepalive: true });
+    };
     const handleVisibility = () => {
       if (document.visibilityState === 'hidden') {
-        trackProgressHeartbeat(trackingSnapshotRef.current, { force: true, keepalive: true });
+        flushOnExit();
       }
     };
     document.addEventListener('visibilitychange', handleVisibility);
-    return () => document.removeEventListener('visibilitychange', handleVisibility);
-  }, []);
+    window.addEventListener('pagehide', flushOnExit);
+    return () => {
+      clearInterval(intervalId);
+      document.removeEventListener('visibilitychange', handleVisibility);
+      window.removeEventListener('pagehide', flushOnExit);
+    };
+  }, [isTrackingExcluded]);
 
   // Metadados das abas A / B / C (resumo muscular dinâmico + badge concluído)
   const workoutMetaByTab = useMemo(() => {
@@ -423,6 +433,33 @@ function AuthenticatedWorkspace({ currentUser, onLogout, pwaUpdate }) {
     });
     return map;
   }, [exerciseRenderUnits]);
+
+  useFocusAutoDim({
+    enabled: !autoDimPaused,
+    focusedExercise,
+    screensaverDelay,
+    isScreensaverOpen,
+    isBlockedByModal:
+      principlesState.isOpen ||
+      showResultsModal ||
+      showAdminTracking ||
+      showUserMenu ||
+      Boolean(resetModalTab),
+    onTriggerScreensaver: () => {
+      if (focusedExercise) {
+        const meta = activePairMetaByRawName.get(focusedExercise['Exercício'] || '');
+        const tech = cleanAdvancedTechnique(focusedExercise['Técnica Avançada']);
+        const restSecs = parseRestSeconds(
+          focusedExercise['Descanso'],
+          tech,
+          focusedExercise['Grupo muscular'],
+          meta?.step || 1
+        );
+        timer.prepareTimer(restSecs, getDisplayExerciseName(focusedExercise['Exercício']));
+      }
+      setIsScreensaverOpen(true);
+    }
+  });
 
   const handleSaveSet = (
     canonicalKey,
@@ -917,7 +954,10 @@ function AuthenticatedWorkspace({ currentUser, onLogout, pwaUpdate }) {
           if (!rawMeta || !rawMeta.partnerExercise) return null;
           return {
             ...rawMeta,
-            onSwitchToPartner: () => {
+            partnerTodaySetsCount: logs.getTodaySetsCount(
+              getCanonicalExerciseKey(rawMeta.partnerExercise['Exercício'])
+            ),
+            onSwitchToPartner: ({ forceResetTimer = false } = {}) => {
               const partner = rawMeta.partnerExercise;
               const partnerTitle = getDisplayExerciseName(partner['Exercício']);
               const partnerTech = cleanAdvancedTechnique(partner['Técnica Avançada']);
@@ -929,7 +969,7 @@ function AuthenticatedWorkspace({ currentUser, onLogout, pwaUpdate }) {
                 partnerStep
               );
               setFocusedExercise(partner);
-              timer.prepareTimer(partnerRest, partnerTitle);
+              timer.prepareTimer(partnerRest, partnerTitle, { force: forceResetTimer });
             }
           };
         })()}

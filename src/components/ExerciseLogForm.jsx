@@ -29,6 +29,7 @@ export default function ExerciseLogForm({
   const [swElapsed, setSwElapsed] = useState(0);
   const timeoutRef = useRef(null);
   const swStartRef = useRef(null);
+  const repsInputRef = useRef(null);
 
   useEffect(() => {
     return () => {
@@ -189,7 +190,12 @@ export default function ExerciseLogForm({
               placeholder={lastLog ? `Última: ${formatWeightDisplay(lastLog.weight)}kg` : 'ex: 20,5'}
               value={weight}
               onChange={(e) => onWeightChange(e.target.value)}
-              onKeyDown={(e) => { if (e.key === 'Enter') handleSave(e); }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') {
+                  e.preventDefault();
+                  repsInputRef.current?.focus();
+                }
+              }}
               className="w-full min-h-[44px] px-3 py-2 rounded-xl border border-zinc-700 bg-black text-white text-base placeholder-zinc-500 focus:ring-2 focus:ring-blue-500 outline-none"
             />
           </div>
@@ -202,6 +208,7 @@ export default function ExerciseLogForm({
               Reps
             </label>
             <input
+              ref={repsInputRef}
               id={`reps-${exerciseId}`}
               type="text"
               inputMode="numeric"

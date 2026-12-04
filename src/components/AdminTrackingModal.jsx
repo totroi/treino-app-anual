@@ -48,11 +48,16 @@ export default function AdminTrackingModal({ isOpen, onClose, currentUser }) {
 
   useEffect(() => {
     if (!isOpen) return undefined;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     const handleKey = (e) => {
       if (e.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', handleKey);
-    return () => window.removeEventListener('keydown', handleKey);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', handleKey);
+    };
   }, [isOpen, onClose]);
 
   if (!isOpen || currentUser?.role !== 'admin') return null;
@@ -152,13 +157,13 @@ export default function AdminTrackingModal({ isOpen, onClose, currentUser }) {
             <div className="bg-zinc-950 border border-zinc-800 rounded-xl p-3">
               <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-zinc-400">
                 <Users className="w-3.5 h-3.5 text-sky-400" />
-                <span>Hoje</span>
+                <span>Acessos Hoje</span>
               </div>
               <div className="text-xl font-extrabold text-white mt-1 font-mono">
                 {summary.todayAccesses ?? 0}
               </div>
               <div className="text-[11px] text-zinc-500 mt-0.5">
-                {summary.todayUniqueSessions ?? 0} sessões únicas
+                {summary.todayUniqueSessions ?? 0} atletas únicos
               </div>
             </div>
 
@@ -171,20 +176,20 @@ export default function AdminTrackingModal({ isOpen, onClose, currentUser }) {
                 {summary.simultaneousNow ?? 0}
               </div>
               <div className="text-[11px] text-zinc-500 mt-0.5">
-                Pico hoje: {summary.todayPeakSimultaneous ?? 0}
+                Pico hoje: {summary.todayPeakSimultaneous ?? 0} • 30d: {summary.periodPeakSimultaneous ?? 0}
               </div>
             </div>
 
             <div className="bg-zinc-950 border border-zinc-800 rounded-xl p-3">
               <div className="flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wider text-zinc-400">
                 <CheckCircle2 className="w-3.5 h-3.5 text-amber-400" />
-                <span>Média Ex./Usuário</span>
+                <span>Média Ex./Atleta</span>
               </div>
               <div className="text-xl font-extrabold text-amber-400 mt-1 font-mono">
                 {Number(summary.todayAvgExPerUser || 0).toFixed(1)}
               </div>
               <div className="text-[11px] text-zinc-500 mt-0.5">
-                Período: {Number(summary.periodAvgExPerUser || 0).toFixed(1)} ex/usuário
+                Hoje: {summary.todayCompletedExercises ?? 0} ex • 30d: {Number(summary.periodAvgExPerUser || 0).toFixed(1)}
               </div>
             </div>
 
@@ -197,7 +202,7 @@ export default function AdminTrackingModal({ isOpen, onClose, currentUser }) {
                 {summary.todaySetsLogged ?? 0}
               </div>
               <div className="text-[11px] text-zinc-500 mt-0.5">
-                30d: {summary.periodAccesses ?? 0} acessos
+                30d: {summary.periodAccesses ?? 0} acessos • {summary.periodUniqueSessions ?? 0} únicos
               </div>
             </div>
           </div>
@@ -318,10 +323,10 @@ export default function AdminTrackingModal({ isOpen, onClose, currentUser }) {
             </div>
 
             {history.length > 0 ? (
-              <div className="overflow-x-auto">
+              <div className="overflow-x-auto max-h-72 overflow-y-auto">
                 <table className="w-full text-left border-collapse text-xs">
                   <thead>
-                    <tr className="border-b border-zinc-800 text-zinc-400">
+                    <tr className="border-b border-zinc-800 text-zinc-400 sticky top-0 bg-zinc-950">
                       <th className="py-2 pr-2 font-bold">Data</th>
                       <th className="py-2 px-2 font-bold text-right">Acessos</th>
                       <th className="py-2 px-2 font-bold text-right">Únicos</th>
@@ -331,7 +336,7 @@ export default function AdminTrackingModal({ isOpen, onClose, currentUser }) {
                     </tr>
                   </thead>
                   <tbody>
-                    {history.slice(0, 14).map((row) => (
+                    {history.map((row) => (
                       <tr key={row.data} className="border-b border-zinc-900 text-zinc-200 font-mono">
                         <td className="py-2 pr-2 font-sans font-semibold text-zinc-100">
                           {formatShortDate(row.data)}

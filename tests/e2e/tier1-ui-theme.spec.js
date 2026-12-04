@@ -529,7 +529,7 @@ test.describe('Tier 1 — Storage, Methodology, Pink Theme, Favicon & SVG (F6–
     await page.goto('/');
     await loginViaUI(page, fCreds);
 
-    await page.locator('button[aria-label^="Abrir Modo Foco OLED para "]').first().click();
+    await page.locator('button[aria-label^="Abrir Modo Foco OLED para "]').nth(1).click();
     const dialog = page.getByRole('dialog', { name: 'Modo Foco OLED' });
     await expect(dialog).toBeVisible();
 

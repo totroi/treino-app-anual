@@ -14,8 +14,6 @@ import {
   Check,
   CheckCircle2,
   HelpCircle,
-  Link2,
-  ArrowRight,
   Trophy,
   FileText,
   X,
@@ -62,18 +60,25 @@ function FocusScreensaverContent({
   setIsInputFocused,
   setIsStopwatchRunning,
   infoOverlay,
-  setInfoOverlay
+  setInfoOverlay,
+  initialDraft = null,
+  onDraftChange
 }) {
-  // Pré-preenche carga/tempo se já houver série ativa nesta sessão (continuidade rápida entre séries)
-  const [weight, setWeight] = useState(() =>
-    todaySetsCount > 0 && lastLog ? formatWeightDisplay(lastLog.weight) : ''
+  // Pré-preenche carga/tempo com rascunho preservado na troca 1/2 <-> 2/2 ou última série de hoje
+  const [weight, setWeight] = useState(() => {
+    if (initialDraft && initialDraft.weight !== undefined) return initialDraft.weight;
+    return todaySetsCount > 0 && lastLog ? formatWeightDisplay(lastLog.weight) : '';
+  });
+  const [reps, setReps] = useState(() =>
+    initialDraft && initialDraft.reps !== undefined ? initialDraft.reps : ''
   );
-  const [reps, setReps] = useState('');
   const [savedSuccess, setSavedSuccess] = useState(false);
+  const [pairBalancedNote, setPairBalancedNote] = useState(false);
   const [swRunning, setSwRunning] = useState(false);
   const [swElapsed, setSwElapsed] = useState(0);
   const savedFeedbackRef = useRef(null);
   const swStartRef = useRef(null);
+  const repsInputRef = useRef(null);
 
   useEffect(() => {
     return () => {
@@ -143,23 +148,39 @@ function FocusScreensaverContent({
       ? Math.min(100, Math.round(((timer.totalSeconds - timer.secondsLeft) / timer.totalSeconds) * 100))
       : 0;
 
+  const updateWeight = (nextWeight) => {
+    setWeight(nextWeight);
+    onDraftChange?.(rawName, { weight: nextWeight, reps });
+  };
+
+  const updateReps = (nextReps) => {
+    setReps(nextReps);
+    onDraftChange?.(rawName, { weight, reps: nextReps });
+  };
+
   const handleQuickFillLast = () => {
     if (!lastLog) return;
-    setWeight(formatWeightDisplay(lastLog.weight));
-    if (!isTimeBased && lastLog.reps) setReps(String(lastLog.reps));
+    const nextW = formatWeightDisplay(lastLog.weight);
+    const nextR = !isTimeBased && lastLog.reps ? String(lastLog.reps) : reps;
+    setWeight(nextW);
+    if (!isTimeBased && lastLog.reps) setReps(nextR);
+    onDraftChange?.(rawName, { weight: nextW, reps: nextR });
   };
 
   const handleQuickFillPr = () => {
     if (!prLog) return;
-    setWeight(formatWeightDisplay(prLog.weight));
-    if (!isTimeBased && prLog.reps) setReps(String(prLog.reps));
+    const nextW = formatWeightDisplay(prLog.weight);
+    const nextR = !isTimeBased && prLog.reps ? String(prLog.reps) : reps;
+    setWeight(nextW);
+    if (!isTimeBased && prLog.reps) setReps(nextR);
+    onDraftChange?.(rawName, { weight: nextW, reps: nextR });
   };
 
-  const handleJumpToPartner = () => {
+  const handleJumpToPartner = (forceResetTimer = false) => {
     if (!pairContext?.onSwitchToPartner) return;
     setInfoOverlay(null);
     setIsUltraEco(false);
-    pairContext.onSwitchToPartner();
+    pairContext.onSwitchToPartner({ forceResetTimer });
   };
 
   const lastLogLabel = lastLog
@@ -183,15 +204,33 @@ function FocusScreensaverContent({
       document.activeElement.blur();
     }
     setIsInputFocused(false);
+    onDraftChange?.(rawName, null);
 
-    if (isPairFirstStep) {
+    const hasPendingPartnerAhead =
+      isPairFirstStep && (pairContext?.partnerTodaySetsCount ?? 0) > todaySetsCount;
+
+    if (isPairFirstStep && !hasPendingPartnerAhead) {
       setReps('');
-      handleJumpToPartner();
+      setPairBalancedNote(false);
+      handleJumpToPartner(false);
+      return true;
+    }
+
+    if (hasPendingPartnerAhead) {
+      setReps('');
+      setPairBalancedNote(true);
+      setSavedSuccess(true);
+      if (savedFeedbackRef.current) clearTimeout(savedFeedbackRef.current);
+      savedFeedbackRef.current = setTimeout(() => {
+        setSavedSuccess(false);
+        setPairBalancedNote(false);
+      }, 2200);
       return true;
     }
 
     timer.startTimer(restSeconds, false, displayName);
     setReps('');
+    setPairBalancedNote(false);
     setSavedSuccess(true);
     if (savedFeedbackRef.current) clearTimeout(savedFeedbackRef.current);
     savedFeedbackRef.current = setTimeout(() => setSavedSuccess(false), 1800);
@@ -240,10 +279,10 @@ function FocusScreensaverContent({
       ? 'Descansando'
       : timer.justFinished
       ? isPairSecondStep
-        ? 'Pronto • Próxima série 1/2'
+        ? 'Pronto • Voltar p/ 1/2'
         : 'Pronto'
       : isPairSecondStep
-      ? 'Descanso pós-par'
+      ? 'Executar agora'
       : 'Aguardando série';
 
     return (
@@ -261,8 +300,14 @@ function FocusScreensaverContent({
               ? `${pairContext.pairType} ${pairContext.step}/${pairContext.total}`
               : exercise['Grupo muscular']}
           </span>
-          <span className="flex-shrink-0">
-            {todaySetsCount > 0 ? `${todaySetsCount} ${todaySetsCount === 1 ? 'série' : 'séries'}` : 'True Black'}
+          <span className="flex-shrink-0 font-mono normal-case tracking-normal">
+            {pairContext
+              ? pairContext.step === 1
+                ? `Par: 1ª (${todaySetsCount}×) • 2ª (${pairContext.partnerTodaySetsCount ?? 0}×)`
+                : `Par: 1ª (${pairContext.partnerTodaySetsCount ?? 0}×) • 2ª (${todaySetsCount}×)`
+              : todaySetsCount > 0
+              ? `${todaySetsCount} ${todaySetsCount === 1 ? 'série' : 'séries'}`
+              : 'True Black'}
           </span>
         </div>
 
@@ -354,25 +399,25 @@ function FocusScreensaverContent({
           )}
         </div>
 
-        {/* Rodapé + pílula inferior de salto direto 2/2 (fora do centro para preservar wake-on-tap no centro) */}
+        {/* Rodapé + botão explícito de retorno p/ 1/2 quando descanso do par termina */}
         <div className="w-full max-w-sm flex flex-col items-center gap-2">
-          {isPairZeroTransition && (
+          {isPairSecondStep && timer.justFinished && !timer.isRunning && pairContext?.onSwitchToPartner && (
             <button
               type="button"
-              data-testid="ultra-eco-jump-partner"
+              data-testid="ultra-eco-return-first"
               onClick={(e) => {
                 e.stopPropagation();
-                handleJumpToPartner();
+                handleJumpToPartner(true);
               }}
-              className="min-h-[40px] px-4 py-1.5 rounded-full bg-black border border-amber-900/75 hover:border-amber-700 text-amber-400/90 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer"
+              className="min-h-[44px] px-4 py-1.5 rounded-full bg-black border border-emerald-700/80 hover:border-emerald-500 text-emerald-400 text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer"
             >
-              <span>Ir direto p/ 2/2</span>
-              <ArrowRight className="w-3.5 h-3.5" />
+              <ArrowLeft className="w-3.5 h-3.5" />
+              <span>Próxima série • Voltar p/ 1/2</span>
             </button>
           )}
           <div className="text-xs text-zinc-700 tracking-wide text-center">
             {isPairZeroTransition
-              ? 'Toque na tela para registrar 1/2 ou ir para 2/2'
+              ? 'Toque na tela para registrar 1/2'
               : 'Toque na tela para registrar série ou sair'}
           </div>
         </div>
@@ -387,7 +432,7 @@ function FocusScreensaverContent({
       ? 'Pronto • Voltar p/ 1/2'
       : 'Pronto para a série!'
     : isPairSecondStep
-    ? 'Descanso pós-par'
+    ? 'Executar agora • Pós-par'
     : 'Aguardando série';
 
   // ESTÁGIO 1: INTERATIVO DIMMED (Zero-scroll no iPhone 15 e iPhone SE; overflow-y-auto apenas como guarda de teclado iOS)
@@ -401,7 +446,16 @@ function FocusScreensaverContent({
       {/* Topo discreto em 1 linha */}
       <div className="w-full max-w-sm flex items-center justify-between text-[11px] text-zinc-600 uppercase tracking-widest flex-shrink-0">
         <span>Modo Foco • Eco OLED</span>
-        {todaySetsCount > 0 ? (
+        {pairContext ? (
+          <span
+            data-testid="focus-pair-progress"
+            className="text-amber-400/90 font-bold normal-case tracking-normal font-mono"
+          >
+            {pairContext.step === 1
+              ? `Par: 1ª (${todaySetsCount}×) • 2ª (${pairContext.partnerTodaySetsCount ?? 0}×)`
+              : `Par: 1ª (${pairContext.partnerTodaySetsCount ?? 0}×) • 2ª (${todaySetsCount}×)`}
+          </span>
+        ) : todaySetsCount > 0 ? (
           <span className="text-emerald-500/80 font-bold normal-case tracking-normal">
             {todaySetsCount} {todaySetsCount === 1 ? 'série feita' : 'séries feitas'}
           </span>
@@ -590,7 +644,13 @@ function FocusScreensaverContent({
                   value={weight}
                   onFocus={() => setIsInputFocused(true)}
                   onBlur={() => setIsInputFocused(false)}
-                  onChange={(e) => setWeight(e.target.value)}
+                  onChange={(e) => updateWeight(e.target.value)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter') {
+                      e.preventDefault();
+                      repsInputRef.current?.focus();
+                    }
+                  }}
                   className="w-full min-h-[44px] px-3 py-1.5 rounded-xl border border-zinc-800/90 bg-black text-zinc-200 text-base placeholder-zinc-700 focus:border-sky-700 outline-none"
                 />
               </div>
@@ -603,6 +663,7 @@ function FocusScreensaverContent({
                   Reps
                 </label>
                 <input
+                  ref={repsInputRef}
                   id="focus-reps"
                   type="text"
                   inputMode="numeric"
@@ -611,7 +672,7 @@ function FocusScreensaverContent({
                   value={reps}
                   onFocus={() => setIsInputFocused(true)}
                   onBlur={() => setIsInputFocused(false)}
-                  onChange={(e) => setReps(e.target.value)}
+                  onChange={(e) => updateReps(e.target.value)}
                   className="w-full min-h-[44px] px-3 py-1.5 rounded-xl border border-zinc-800/90 bg-black text-zinc-200 text-base placeholder-zinc-700 focus:border-sky-700 outline-none"
                 />
               </div>
@@ -634,9 +695,13 @@ function FocusScreensaverContent({
               {savedSuccess ? <CheckCircle2 className="w-4 h-4" /> : <Save className="w-4 h-4" />}
               <span>
                 {savedSuccess
-                  ? 'Salva • Descansando!'
+                  ? pairBalancedNote
+                    ? 'Salva • Par equalizado!'
+                    : 'Salva • Descansando!'
                   : isPairFirstStep
-                  ? todaySetsCount > 0
+                  ? (pairContext?.partnerTodaySetsCount ?? 0) > todaySetsCount
+                    ? `Salvar #${todaySetsCount + 1} (equalizar par)`
+                    : todaySetsCount > 0
                     ? `Salvar #${todaySetsCount + 1} & Ir p/ 2/2`
                     : 'Salvar & Ir p/ 2/2 (0s)'
                   : todaySetsCount > 0
@@ -712,21 +777,10 @@ function FocusScreensaverContent({
                     isPairZeroTransition ? 'text-amber-400/90' : 'text-zinc-500'
                   }`}
                 >
-                  {isPairZeroTransition ? 'Sem descanso (0s) • Seguir p/ 2/2' : stage1TimerStatus}
+                  {isPairZeroTransition ? 'Transição direta p/ 2/2 (0s)' : stage1TimerStatus}
                 </span>
 
                 <div className="flex items-center gap-1 -my-1.5 -mr-1.5 flex-shrink-0">
-                  {isPairSecondStep && pairContext?.onSwitchToPartner && (
-                    <button
-                      type="button"
-                      onClick={handleJumpToPartner}
-                      className="min-h-[32px] px-2 rounded-lg bg-black border border-amber-950 hover:border-amber-700 text-[11px] font-bold text-amber-400/90 inline-flex items-center gap-1 cursor-pointer"
-                      title={`Voltar para 1/2: ${pairContext.partnerName}`}
-                    >
-                      <Link2 className="w-3 h-3" />
-                      <span>1/2</span>
-                    </button>
-                  )}
                   {timer.soundEnabled && timer.cycleVolumeLevel && (
                     <button
                       type="button"
@@ -754,87 +808,115 @@ function FocusScreensaverContent({
               </div>
 
               {isPairZeroTransition ? (
-                <div className="flex items-center justify-between gap-2.5 my-1.5">
+                <div
+                  data-testid="focus-stage1-pair-info"
+                  className="flex items-center gap-3 my-1 py-1"
+                >
                   <div className="text-2xl font-mono font-bold tracking-tight text-amber-400/90 flex-shrink-0">
                     {formatTime(effectiveSeconds)}
                   </div>
-                  <button
-                    type="button"
-                    data-testid="focus-stage1-jump-partner"
-                    onClick={handleJumpToPartner}
-                    className="flex-1 min-h-[44px] px-3 py-1.5 rounded-xl bg-black border border-amber-800/80 hover:border-amber-600 text-amber-300 text-xs font-extrabold flex items-center justify-center gap-1.5 min-w-0 cursor-pointer"
-                  >
-                    <span className="truncate">Seguir p/ 2/2: {pairContext.partnerName}</span>
-                    <ArrowRight className="w-3.5 h-3.5 flex-shrink-0" />
-                  </button>
+                  <p className="text-xs text-zinc-400 leading-snug">
+                    Sem descanso (0s). Registre{' '}
+                    <strong className="text-amber-300">1/2</strong> acima para ir direto ao{' '}
+                    <strong className="text-zinc-200">2/2 ({pairContext.partnerName})</strong>.
+                  </p>
                 </div>
               ) : (
-                <div
-                  className={`text-2xl sm:text-3xl font-mono font-bold tracking-tight my-1 ${
-                    timer.justFinished
-                      ? 'text-emerald-400/85'
-                      : timer.isRunning
-                      ? 'text-zinc-200'
-                      : 'text-zinc-400'
-                  }`}
-                >
-                  {formatTime(effectiveSeconds)}
-                </div>
+                <>
+                  <div
+                    className={`text-2xl sm:text-3xl font-mono font-bold tracking-tight my-1 ${
+                      timer.justFinished
+                        ? 'text-emerald-400/85'
+                        : timer.isRunning
+                        ? 'text-zinc-200'
+                        : 'text-zinc-400'
+                    }`}
+                  >
+                    {formatTime(effectiveSeconds)}
+                  </div>
+
+                  {isPairSecondStep &&
+                    timer.justFinished &&
+                    !timer.isRunning &&
+                    pairContext?.onSwitchToPartner && (
+                      <button
+                        type="button"
+                        data-testid="focus-stage1-return-first"
+                        onClick={() => handleJumpToPartner(true)}
+                        className="w-full min-h-[44px] px-3 py-2 mb-2 rounded-xl bg-black border border-emerald-700/80 hover:border-emerald-500 text-emerald-400 text-xs font-extrabold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                      >
+                        <ArrowLeft className="w-3.5 h-3.5 flex-shrink-0" />
+                        <span className="truncate">
+                          Próxima série • Voltar p/ 1/2: {pairContext.partnerName}
+                        </span>
+                      </button>
+                    )}
+
+                  <div className="flex items-center justify-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => timer.addSeconds(-15)}
+                      aria-label="Subtrair 15 segundos"
+                      className="min-w-[44px] min-h-[44px] px-2 rounded-xl bg-black hover:border-zinc-700 border border-zinc-900 text-zinc-400 text-xs font-bold flex items-center justify-center gap-0.5 cursor-pointer"
+                    >
+                      <Minus className="w-3.5 h-3.5" />
+                      <span>15s</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => timer.addSeconds(15)}
+                      aria-label="Adicionar 15 segundos"
+                      className="min-w-[44px] min-h-[44px] px-2 rounded-xl bg-black hover:border-zinc-700 border border-zinc-900 text-zinc-400 text-xs font-bold flex items-center justify-center gap-0.5 cursor-pointer"
+                    >
+                      <Plus className="w-3.5 h-3.5" />
+                      <span>15s</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (!timer.isRunning && timer.secondsLeft === 0) {
+                          timer.startTimer(restSeconds || 60, false, displayName);
+                        } else {
+                          timer.togglePlayPause();
+                        }
+                      }}
+                      className={`flex-1 min-h-[44px] px-3 rounded-xl font-bold text-xs bg-black border flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
+                        timer.isRunning
+                          ? 'border-amber-900/80 text-amber-500/90 hover:border-amber-700'
+                          : 'border-sky-900/80 text-sky-400/90 hover:border-sky-700'
+                      }`}
+                    >
+                      {timer.isRunning ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
+                      <span>{timer.isRunning ? 'Pausar' : 'Iniciar'}</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={timer.resetTimer}
+                      aria-label="Reiniciar cronômetro"
+                      className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl bg-black hover:border-zinc-700 border border-zinc-900 text-zinc-500 cursor-pointer"
+                    >
+                      <RotateCcw className="w-4 h-4" />
+                    </button>
+                  </div>
+
+                  {isPairSecondStep && !timer.justFinished && pairContext?.onSwitchToPartner && (
+                    <button
+                      type="button"
+                      data-testid="focus-stage1-back-first"
+                      onClick={() => handleJumpToPartner(true)}
+                      className="w-full min-h-[44px] mt-1.5 px-3 py-1.5 rounded-xl bg-black border border-zinc-800 hover:border-amber-700/80 text-zinc-400 hover:text-amber-300 text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                    >
+                      <ArrowLeft className="w-3.5 h-3.5 flex-shrink-0" />
+                      <span className="truncate">
+                        Voltar p/ 1/2 ({pairContext.partnerName})
+                      </span>
+                    </button>
+                  )}
+                </>
               )}
-
-              <div
-                className={`flex items-center justify-center gap-1.5 ${
-                  isPairZeroTransition ? 'opacity-80' : ''
-                }`}
-              >
-                <button
-                  type="button"
-                  onClick={() => timer.addSeconds(-15)}
-                  aria-label="Subtrair 15 segundos"
-                  className="min-w-[44px] min-h-[44px] px-2 rounded-xl bg-black hover:border-zinc-700 border border-zinc-900 text-zinc-400 text-xs font-bold flex items-center justify-center gap-0.5 cursor-pointer"
-                >
-                  <Minus className="w-3.5 h-3.5" />
-                  <span>15s</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => timer.addSeconds(15)}
-                  aria-label="Adicionar 15 segundos"
-                  className="min-w-[44px] min-h-[44px] px-2 rounded-xl bg-black hover:border-zinc-700 border border-zinc-900 text-zinc-400 text-xs font-bold flex items-center justify-center gap-0.5 cursor-pointer"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  <span>15s</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (!timer.isRunning && timer.secondsLeft === 0) {
-                      timer.startTimer(restSeconds || 60, false, displayName);
-                    } else {
-                      timer.togglePlayPause();
-                    }
-                  }}
-                  className={`flex-1 min-h-[44px] px-3 rounded-xl font-bold text-xs bg-black border flex items-center justify-center gap-1.5 transition-colors cursor-pointer ${
-                    timer.isRunning
-                      ? 'border-amber-900/80 text-amber-500/90 hover:border-amber-700'
-                      : 'border-sky-900/80 text-sky-400/90 hover:border-sky-700'
-                  }`}
-                >
-                  {timer.isRunning ? <Pause className="w-4 h-4" /> : <Play className="w-4 h-4" />}
-                  <span>{timer.isRunning ? 'Pausar' : 'Iniciar'}</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={timer.resetTimer}
-                  aria-label="Reiniciar cronômetro"
-                  className="min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl bg-black hover:border-zinc-700 border border-zinc-900 text-zinc-500 cursor-pointer"
-                >
-                  <RotateCcw className="w-4 h-4" />
-                </button>
-              </div>
             </>
           )}
         </div>
@@ -954,6 +1036,7 @@ export default function FocusScreensaver(props) {
 
   const wakeLockRef = useRef(null);
   const graceTimeoutRef = useRef(null);
+  const [draftByExercise, setDraftByExercise] = useState({});
 
   // Trava o scroll da tela principal enquanto o Modo Foco está aberto
   useEffect(() => {
@@ -1090,6 +1173,19 @@ export default function FocusScreensaver(props) {
       setIsStopwatchRunning={setIsStopwatchRunning}
       infoOverlay={infoOverlay}
       setInfoOverlay={setInfoOverlay}
+      initialDraft={draftByExercise[exercise['Exercício'] || ''] || null}
+      onDraftChange={(exKey, nextDraft) => {
+        if (!exKey) return;
+        setDraftByExercise((prev) => {
+          const next = { ...prev };
+          if (!nextDraft) {
+            delete next[exKey];
+          } else {
+            next[exKey] = nextDraft;
+          }
+          return next;
+        });
+      }}
     />
   );
 }

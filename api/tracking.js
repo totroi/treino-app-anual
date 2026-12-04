@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import { verifySignedToken, normalizeSexo } from './auth.js';
 import {
   isSheetsWriteConfigured,
@@ -12,6 +13,18 @@ const TAB_HISTORY = 'Tracking_Historico';
 const TAB_SESSIONS = 'Tracking_Sessoes_Ativas';
 const ACTIVE_WINDOW_MS = 15 * 60 * 1000;
 const MAX_ACTIVE_ROWS = 200;
+
+function makeAnonymousVisitorId(username) {
+  const secret = process.env.AUTH_SECRET || 'irontracker-secret-key-2026';
+  const normalized = String(username || '').trim().toLowerCase();
+  if (!normalized) return '';
+  const digest = crypto
+    .createHmac('sha256', secret)
+    .update(`visitor:${normalized}`)
+    .digest('hex')
+    .slice(0, 16);
+  return `v_${digest}`;
+}
 
 const HISTORY_HEADER = [
   'data',
@@ -35,7 +48,8 @@ const SESSIONS_HEADER = [
   'ultimo_sinal',
   'treino_atual',
   'ex_concluidos',
-  'series_dia'
+  'series_dia',
+  'visitor_id'
 ];
 
 function getSaoPauloDateKey(date = new Date()) {
@@ -93,9 +107,11 @@ function deduplicateSessionRows(rows, targetDay) {
     if (targetDay && dia !== targetDay) continue;
     const ultimoSinal = String(r[4] || '').trim();
     const ultimoTs = Date.parse(ultimoSinal) || 0;
+    const visitorId = String(r[8] || '').trim() || sessionId;
     const parsed = {
       rowIndex: i + 1,
       sessionId,
+      visitorId,
       dia,
       regiao: String(r[2] || 'Indefinida').trim(),
       sexo: normalizeSexo(r[3]),
@@ -113,14 +129,49 @@ function deduplicateSessionRows(rows, targetDay) {
   return Array.from(byId.values());
 }
 
+function aggregateByVisitor(sessionsList) {
+  const byVisitor = new Map();
+  for (const s of sessionsList) {
+    const vKey = s.visitorId || s.sessionId;
+    const prev = byVisitor.get(vKey);
+    if (!prev) {
+      byVisitor.set(vKey, {
+        visitorId: vKey,
+        regiao: s.regiao || 'Indefinida',
+        sexo: s.sexo,
+        ultimoTs: s.ultimoTs || 0,
+        treinoAtual: s.treinoAtual || '',
+        exConcluidos: s.exConcluidos || 0,
+        seriesDia: s.seriesDia || 0
+      });
+    } else {
+      const isNewer = (s.ultimoTs || 0) >= prev.ultimoTs;
+      byVisitor.set(vKey, {
+        visitorId: vKey,
+        regiao:
+          isNewer && s.regiao && s.regiao !== 'Local / Indefinida'
+            ? s.regiao
+            : prev.regiao,
+        sexo: isNewer ? s.sexo : prev.sexo,
+        ultimoTs: Math.max(prev.ultimoTs, s.ultimoTs || 0),
+        treinoAtual: isNewer && s.treinoAtual ? s.treinoAtual : prev.treinoAtual,
+        exConcluidos: Math.max(prev.exConcluidos, s.exConcluidos || 0),
+        seriesDia: Math.max(prev.seriesDia, s.seriesDia || 0)
+      });
+    }
+  }
+  return Array.from(byVisitor.values());
+}
+
 function parseHistoryRows(rows) {
-  const result = [];
+  const byDate = new Map();
   for (let i = 1; i < rows.length; i++) {
     const r = rows[i];
     if (!Array.isArray(r) || !r[0]) continue;
-    result.push({
+    const dataKey = String(r[0]).trim();
+    const parsed = {
       rowIndex: i + 1,
-      data: String(r[0]).trim(),
+      data: dataKey,
       acessosDia: Math.max(0, Number.parseInt(r[1], 10) || 0),
       sessoesUnicas: Math.max(0, Number.parseInt(r[2], 10) || 0),
       picoSimultaneo: Math.max(0, Number.parseInt(r[3], 10) || 0),
@@ -131,9 +182,19 @@ function parseHistoryRows(rows) {
       sexo: safeJsonParse(r[8], {}),
       treinos: safeJsonParse(r[9], {}),
       atualizadoEm: String(r[10] || '').trim()
-    });
+    };
+    const prev = byDate.get(dataKey);
+    if (!prev) {
+      byDate.set(dataKey, parsed);
+    } else {
+      const prevTs = Date.parse(prev.atualizadoEm) || 0;
+      const currTs = Date.parse(parsed.atualizadoEm) || 0;
+      if (currTs >= prevTs && parsed.acessosDia >= prev.acessosDia) {
+        byDate.set(dataKey, parsed);
+      }
+    }
   }
-  return result.sort((a, b) => b.data.localeCompare(a.data));
+  return Array.from(byDate.values()).sort((a, b) => b.data.localeCompare(a.data));
 }
 
 function sanitizeSessionId(raw) {
@@ -190,27 +251,30 @@ export async function handleTrackingRequest({ method, headers = {}, body = {} })
 
     try {
       const todayKey = getSaoPauloDateKey();
+      const cutoffDateKey = getSaoPauloDateKey(new Date(Date.now() - 29 * 24 * 60 * 60 * 1000));
       const [historyRaw, sessionsRaw] = await Promise.all([
         getValues(sheetId, `${TAB_HISTORY}!A1:K400`),
-        getValues(sheetId, `${TAB_SESSIONS}!A1:H${MAX_ACTIVE_ROWS + 20}`)
+        getValues(sheetId, `${TAB_SESSIONS}!A1:I${MAX_ACTIVE_ROWS + 20}`)
       ]);
 
-      const history = parseHistoryRows(historyRaw).slice(0, 30);
+      const history = parseHistoryRows(historyRaw).filter((h) => h.data >= cutoffDateKey);
       const todaySessions = deduplicateSessionRows(sessionsRaw, todayKey);
+      const todayVisitors = aggregateByVisitor(todaySessions);
       const nowMs = Date.now();
-      const simultaneousNow = todaySessions.filter(
-        (s) => s.ultimoTs > 0 && nowMs - s.ultimoTs <= ACTIVE_WINDOW_MS
+      const simultaneousNow = todayVisitors.filter(
+        (v) => v.ultimoTs > 0 && nowMs - v.ultimoTs <= ACTIVE_WINDOW_MS
       ).length;
 
       const todayRow = history.find((h) => h.data === todayKey) || null;
-      const todayUniqueSessions = Math.max(todayRow?.sessoesUnicas || 0, todaySessions.length);
+      const todayUniqueSessions = Math.max(todayRow?.sessoesUnicas || 0, todayVisitors.length);
+      const todayAccesses = Math.max(todayRow?.acessosDia || 0, todaySessions.length, todayUniqueSessions);
       const todayCompletedExercises = Math.max(
         todayRow?.exerciciosConcluidos || 0,
-        todaySessions.reduce((acc, s) => acc + s.exConcluidos, 0)
+        todayVisitors.reduce((acc, v) => acc + v.exConcluidos, 0)
       );
       const todaySetsLogged = Math.max(
         todayRow?.seriesRegistradas || 0,
-        todaySessions.reduce((acc, s) => acc + s.seriesDia, 0)
+        todayVisitors.reduce((acc, v) => acc + v.seriesDia, 0)
       );
       const todayAvgExPerUser =
         todayUniqueSessions > 0
@@ -261,7 +325,7 @@ export async function handleTrackingRequest({ method, headers = {}, body = {} })
           generatedAt: new Date().toISOString(),
           todayKey,
           summary: {
-            todayAccesses: todayRow?.acessosDia || todayUniqueSessions,
+            todayAccesses,
             todayUniqueSessions,
             simultaneousNow,
             todayPeakSimultaneous,
@@ -295,6 +359,9 @@ export async function handleTrackingRequest({ method, headers = {}, body = {} })
   }
 
   if (method === 'POST') {
+    if (String(user.role || '').trim().toLowerCase() === 'admin') {
+      return { status: 200, body: { ok: true, skipped: true } };
+    }
     if (!isSheetsWriteConfigured()) {
       return { status: 200, body: { ok: false, skipped: true } };
     }
@@ -304,8 +371,9 @@ export async function handleTrackingRequest({ method, headers = {}, body = {} })
       return { status: 400, body: { ok: false, error: 'sessionId inválido.' } };
     }
 
+    const visitorId = makeAnonymousVisitorId(user.username) || sessionId;
     const eventType = body.eventType === 'session_start' ? 'session_start' : 'progress_heartbeat';
-    const sexo = normalizeSexo(body.sexo || user.sexo);
+    const sexo = normalizeSexo(user.sexo || body.sexo);
     const month = String(body.month || '').trim().slice(0, 24);
     const workoutKey = String(body.workoutKey || '').trim().slice(0, 8);
     const treinoAtual = month && workoutKey ? `${month}|${workoutKey}` : (workoutKey || '');
@@ -319,17 +387,20 @@ export async function handleTrackingRequest({ method, headers = {}, body = {} })
 
     try {
       const [sessionsRaw, historyRaw] = await Promise.all([
-        getValues(sheetId, `${TAB_SESSIONS}!A1:H${MAX_ACTIVE_ROWS + 30}`),
+        getValues(sheetId, `${TAB_SESSIONS}!A1:I${MAX_ACTIVE_ROWS + 30}`),
         getValues(sheetId, `${TAB_HISTORY}!A1:K400`)
       ]);
 
-      // Poda automática na virada de data (mantém <= MAX_ACTIVE_ROWS linhas do dia atual)
+      // Poda automática na virada de data, estouro de MAX_ACTIVE_ROWS ou migração de cabeçalho 8 -> 9 cols
       const hasStaleDays = sessionsRaw.slice(1).some((r) => r && r[1] && String(r[1]).trim() !== todayKey);
+      const needsHeaderMigration = (sessionsRaw[0]?.length || 0) < SESSIONS_HEADER.length;
+      const exceedsMaxRows = sessionsRaw.length > MAX_ACTIVE_ROWS + 1;
       const todaySessions = deduplicateSessionRows(sessionsRaw, todayKey);
       const existing = todaySessions.find((s) => s.sessionId === sessionId);
 
       const updatedSession = {
         sessionId,
+        visitorId,
         dia: todayKey,
         regiao: existing?.regiao && existing.regiao !== 'Local / Indefinida' ? existing.regiao : region,
         sexo,
@@ -346,58 +417,50 @@ export async function handleTrackingRequest({ method, headers = {}, body = {} })
         .sort((a, b) => b.ultimoTs - a.ultimoTs)
         .slice(0, MAX_ACTIVE_ROWS);
 
-      if (hasStaleDays || sessionsRaw.length === 0) {
-        await clearValues(sheetId, `${TAB_SESSIONS}!A1:H${MAX_ACTIVE_ROWS + 30}`);
+      const serializeSessionRow = (s) => [
+        s.sessionId,
+        s.dia,
+        s.regiao,
+        s.sexo,
+        s.ultimoSinal,
+        s.treinoAtual,
+        String(s.exConcluidos),
+        String(s.seriesDia),
+        s.visitorId || s.sessionId
+      ];
+
+      if (hasStaleDays || sessionsRaw.length === 0 || needsHeaderMigration || exceedsMaxRows) {
+        await clearValues(sheetId, `${TAB_SESSIONS}!A1:I${MAX_ACTIVE_ROWS + 30}`);
         const rebuilt = [
           SESSIONS_HEADER,
-          ...nextSessionsList.map((s) => [
-            s.sessionId,
-            s.dia,
-            s.regiao,
-            s.sexo,
-            s.ultimoSinal,
-            s.treinoAtual,
-            String(s.exConcluidos),
-            String(s.seriesDia)
-          ])
+          ...nextSessionsList.map(serializeSessionRow)
         ];
-        await updateValues(sheetId, `${TAB_SESSIONS}!A1:H${rebuilt.length}`, rebuilt);
+        await updateValues(sheetId, `${TAB_SESSIONS}!A1:I${rebuilt.length}`, rebuilt);
       } else if (existing?.rowIndex) {
-        await updateValues(sheetId, `${TAB_SESSIONS}!A${existing.rowIndex}:H${existing.rowIndex}`, [[
-          updatedSession.sessionId,
-          updatedSession.dia,
-          updatedSession.regiao,
-          updatedSession.sexo,
-          updatedSession.ultimoSinal,
-          updatedSession.treinoAtual,
-          String(updatedSession.exConcluidos),
-          String(updatedSession.seriesDia)
-        ]]);
+        await updateValues(
+          sheetId,
+          `${TAB_SESSIONS}!A${existing.rowIndex}:I${existing.rowIndex}`,
+          [serializeSessionRow(updatedSession)]
+        );
       } else {
-        await appendValues(sheetId, `${TAB_SESSIONS}!A1:H1`, [[
-          updatedSession.sessionId,
-          updatedSession.dia,
-          updatedSession.regiao,
-          updatedSession.sexo,
-          updatedSession.ultimoSinal,
-          updatedSession.treinoAtual,
-          String(updatedSession.exConcluidos),
-          String(updatedSession.seriesDia)
-        ]]);
+        await appendValues(sheetId, `${TAB_SESSIONS}!A1:I1`, [serializeSessionRow(updatedSession)]);
       }
 
-      // Rollup diário deduplicado para Tracking_Historico
+      // Rollup diário deduplicado para Tracking_Historico (separa Acessos vs Visitantes Únicos)
       const historyRows = parseHistoryRows(historyRaw);
       const existingHistory = historyRows.find((h) => h.data === todayKey);
 
-      const sessoesUnicas = nextSessionsList.length;
-      const simultaneousNow = nextSessionsList.filter(
-        (s) => s.ultimoTs > 0 && nowMs - s.ultimoTs <= ACTIVE_WINDOW_MS
+      const visitorsList = aggregateByVisitor(nextSessionsList);
+      const sessoesUnicas = visitorsList.length;
+      const simultaneousNow = visitorsList.filter(
+        (v) => v.ultimoTs > 0 && nowMs - v.ultimoTs <= ACTIVE_WINDOW_MS
       ).length;
       const picoSimultaneo = Math.max(existingHistory?.picoSimultaneo || 0, simultaneousNow);
+      const shouldIncrementAccess = eventType === 'session_start' && !existing;
       const acessosDia = Math.max(
+        nextSessionsList.length,
         sessoesUnicas,
-        (existingHistory?.acessosDia || 0) + (eventType === 'session_start' ? 1 : 0)
+        (existingHistory?.acessosDia || 0) + (shouldIncrementAccess ? 1 : 0)
       );
 
       const regioes = {};
@@ -406,15 +469,15 @@ export async function handleTrackingRequest({ method, headers = {}, body = {} })
       let totalEx = 0;
       let totalSeries = 0;
 
-      for (const s of nextSessionsList) {
-        regioes[s.regiao] = (regioes[s.regiao] || 0) + 1;
-        if (s.sexo === 'F') sexoDist.F += 1;
+      for (const v of visitorsList) {
+        regioes[v.regiao] = (regioes[v.regiao] || 0) + 1;
+        if (v.sexo === 'F') sexoDist.F += 1;
         else sexoDist.M += 1;
-        if (s.treinoAtual) {
-          treinosDist[s.treinoAtual] = (treinosDist[s.treinoAtual] || 0) + 1;
+        if (v.treinoAtual) {
+          treinosDist[v.treinoAtual] = (treinosDist[v.treinoAtual] || 0) + 1;
         }
-        totalEx += s.exConcluidos;
-        totalSeries += s.seriesDia;
+        totalEx += v.exConcluidos;
+        totalSeries += v.seriesDia;
       }
 
       const mediaEx = sessoesUnicas > 0 ? Number((totalEx / sessoesUnicas).toFixed(2)) : 0;

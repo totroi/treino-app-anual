@@ -14,6 +14,8 @@ import {
 export default function PwaInstallModal({ isOpen, onClose, pwaInstall }) {
   useEffect(() => {
     if (!isOpen) return undefined;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     const onKey = (e) => {
       if (e.key === 'Escape') {
         e.stopPropagation();
@@ -21,7 +23,10 @@ export default function PwaInstallModal({ isOpen, onClose, pwaInstall }) {
       }
     };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKey);
+    };
   }, [isOpen, onClose]);
 
   if (!isOpen || !pwaInstall) return null;

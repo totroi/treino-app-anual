@@ -341,6 +341,10 @@ test.describe('R1–R8 Enhancements & Methodological Coherence', () => {
 
     const modal = page.getByTestId('admin-tracking-modal');
     await expect(modal).toBeVisible();
+    await expect(modal).toContainText('Acessos Hoje');
+    await expect(modal).toContainText('12 atletas únicos');
+    await expect(modal).toContainText('64');
+    await expect(modal).toContainText('290');
     await expect(modal).toContainText('BR-SP/Sao Paulo');
     await expect(modal).toContainText('5.3');
 
@@ -406,11 +410,14 @@ test.describe('R1–R8 Enhancements & Methodological Coherence', () => {
     const dialog = page.getByRole('dialog', { name: 'Modo Foco OLED' });
     await expect(dialog).toBeVisible();
 
-    // Stage 1: verify 0:00 + Bi-Set 1/2 UX, Cadência, Par 0s, and ZERO vertical scroll on iPhone 15
+    // Stage 1: verify 0:00 + Bi-Set 1/2 UX (sem botão de salto ou -15s/+15s no 1/2), Cadência, Par 0s, e ZERO vertical scroll on iPhone 15
     await expect(dialog).toContainText('0:00');
     await expect(dialog).toContainText(/Cad\.\s*2-0-2-1/i);
     await expect(dialog).toContainText(/Par 0s/i);
-    await expect(dialog.getByTestId('focus-stage1-jump-partner')).toContainText(/Seguir p\/ 2\/2.*Leg Press/i);
+    await expect(dialog.getByTestId('focus-pair-progress')).toContainText('Par: 1ª (0×) • 2ª (0×)');
+    await expect(dialog.getByTestId('focus-stage1-pair-info')).toContainText(/Registre 1\/2 acima para ir direto ao 2\/2 \(Leg Press/i);
+    await expect(dialog.getByTestId('focus-stage1-jump-partner')).toHaveCount(0);
+    await expect(dialog.getByRole('button', { name: 'Iniciar' })).toHaveCount(0);
 
     const overflowIphone15 = await dialog.evaluate((el) => el.scrollHeight - el.clientHeight);
     expect(overflowIphone15).toBeLessThanOrEqual(2);
@@ -430,7 +437,7 @@ test.describe('R1–R8 Enhancements & Methodological Coherence', () => {
     await page.keyboard.press('Escape');
     await expect(overlay).toHaveCount(0);
 
-    // Switch to Stage 2 Ultra Eco (12s idle) and verify Cadência + Bi-Set 1/2 UX + Zero Scroll
+    // Switch to Stage 2 Ultra Eco (12s idle) and verify Cadência + Bi-Set 1/2 UX (sem salto direto) + Zero Scroll
     await page.clock.runFor(13_000);
     const ecoDialog = page.getByRole('dialog', {
       name: 'Modo Foco Ultra Eco OLED — toque para acordar controles'
@@ -441,15 +448,28 @@ test.describe('R1–R8 Enhancements & Methodological Coherence', () => {
     await expect(ultraCadence).toContainText('2-0-2-1');
     await expect(ecoDialog.getByTestId('ultra-eco-pair-transition')).toContainText(/Sem descanso • Seguir para 2\/2/i);
     await expect(ecoDialog.getByTestId('ultra-eco-pair-transition')).toContainText(/Leg Press/i);
+    await expect(ecoDialog.getByTestId('ultra-eco-jump-partner')).toHaveCount(0);
+    await expect(ecoDialog).toContainText('Toque na tela para registrar 1/2');
 
     const overflowStage2 = await ecoDialog.evaluate((el) => el.scrollHeight - el.clientHeight);
     expect(overflowStage2).toBeLessThanOrEqual(2);
     expect(await auditNoBlueLeaks(page)).toEqual([]);
 
-    // Jumping directly from Stage 2 1/2 to 2/2 opens Stage 1 of Leg Press with 75s prepared
-    await ecoDialog.getByTestId('ultra-eco-jump-partner').click();
-    await expect(page.getByRole('dialog', { name: 'Modo Foco OLED' })).toContainText('Leg Press');
-    await expect(page.getByRole('dialog', { name: 'Modo Foco OLED' })).toContainText('1:15');
+    // Wake to Stage 1, press Enter on Carga -> moves focus to Reps, save 1/2 -> auto-advances to 2/2 (Leg Press) with 1:15
+    await ecoDialog.click();
+    const awakeDialog = page.getByRole('dialog', { name: 'Modo Foco OLED' });
+    await awakeDialog.locator('#focus-weight').fill('40');
+    await awakeDialog.locator('#focus-weight').press('Enter');
+    await expect(awakeDialog.locator('#focus-reps')).toBeFocused();
+    await awakeDialog.locator('#focus-reps').fill('12');
+    await awakeDialog.getByRole('button', { name: /Salvar & Ir p\/ 2\/2/i }).click();
+
+    await expect(awakeDialog).toContainText('Leg Press');
+    await expect(awakeDialog).toContainText('1:15');
+    await expect(awakeDialog).toContainText('Executar agora');
+    await expect(awakeDialog.getByTestId('focus-pair-progress')).toContainText('Par: 1ª (1×) • 2ª (0×)');
+    await expect(awakeDialog.getByTestId('focus-stage1-back-first')).toBeVisible();
+    expect(await awakeDialog.evaluate((el) => el.scrollHeight - el.clientHeight)).toBeLessThanOrEqual(2);
   });
 
   test('PWA Install Assistant detects devices accurately, renders LoginScreen banner, and hides in standalone mode', async ({
@@ -715,5 +735,190 @@ test.describe('R1–R8 Enhancements & Methodological Coherence', () => {
     await page.waitForTimeout(1050);
     await focusDialog.getByTestId('focus-vacuum-stop').click();
     await expect(focusDialog).toContainText(/Série #2 registrada \(\d+s\)/);
+  });
+
+  test('Superset cycle supports PARAR ALARME return CTA, out-of-order guard on 1/2, and card Voltar p/ 1/2', async ({
+    page
+  }) => {
+    const creds = getFemaleCredentials();
+    await page.setViewportSize({ width: 393, height: 852 });
+    await page.clock.install();
+    await page.goto('/');
+    await loginViaUI(page, creds);
+    await selectMonth(page, 'Fevereiro');
+    await selectWorkoutTab(page, 'A');
+
+    // Card 2/2 shows Voltar p/ 1/2 alongside Iniciar 75s
+    const secondCard = page.locator('article').nth(1);
+    await expect(secondCard.getByTestId('card-back-to-first')).toBeVisible();
+
+    // Open 1/2 -> save 1/2 -> auto-advance 2/2 -> save 2/2 -> alarm finishes -> PARAR ALARME keeps return CTA
+    await page.locator('article').first().getByRole('button', { name: /Abrir Modo Foco OLED para/i }).click();
+    const dialog = page.getByRole('dialog', { name: 'Modo Foco OLED' });
+    await dialog.locator('#focus-weight').fill('42');
+    await dialog.locator('#focus-reps').fill('11');
+    await dialog.getByRole('button', { name: /Salvar & Ir p\/ 2\/2/i }).click();
+
+    await expect(dialog).toContainText('Leg Press');
+    await dialog.locator('#focus-weight').fill('120');
+    await dialog.locator('#focus-reps').fill('10');
+    await dialog.getByRole('button', { name: /Salvar & Descansar/i }).click();
+
+    // Let rest timer run past 75s so alarm rings, then click PARAR ALARME
+    await page.clock.runFor(76_000);
+    const stopAlarmBtn = dialog.getByRole('button', { name: 'PARAR ALARME' });
+    await expect(stopAlarmBtn).toBeVisible();
+    await stopAlarmBtn.click();
+
+    const returnBtn = dialog.getByTestId('focus-stage1-return-first');
+    await expect(returnBtn).toBeVisible();
+    await expect(returnBtn).toContainText(/Próxima série • Voltar p\/ 1\/2/i);
+    await returnBtn.click();
+
+    // Back at 1/2 with reset 0:00 (no timer leak from 2/2)
+    await expect(dialog).toContainText('Cadeira Extensora');
+    await expect(dialog.getByTestId('focus-stage1-pair-info')).toBeVisible();
+    await expect(dialog.getByTestId('focus-pair-progress')).toContainText('Par: 1ª (1×) • 2ª (1×)');
+
+    // Out-of-order guard: record set on 2/2 directly first, then return to 1/2 -> equalizes pair without bouncing back to 2/2
+    await dialog.getByRole('button', { name: 'Sair do Modo Foco', exact: true }).click();
+    await secondCard.getByRole('button', { name: /Abrir Modo Foco OLED para/i }).click();
+    await dialog.locator('#focus-weight').fill('130');
+    await dialog.locator('#focus-reps').fill('10');
+    await dialog.getByRole('button', { name: /Salvar #2 & Descansar/i }).click();
+    await dialog.getByTestId('focus-stage1-back-first').click();
+
+    await expect(dialog).toContainText('Cadeira Extensora');
+    await expect(dialog.getByTestId('focus-stage1-pair-info')).toBeVisible();
+    await expect(dialog.getByRole('button', { name: /Salvar #2 \(equalizar par\)/i })).toBeVisible();
+    await dialog.locator('#focus-weight').fill('45');
+    await dialog.locator('#focus-reps').fill('10');
+    await dialog.getByRole('button', { name: /Salvar #2 \(equalizar par\)/i }).click();
+
+    await expect(dialog).toContainText('Salva • Par equalizado!');
+    await expect(dialog).toContainText('Cadeira Extensora');
+  });
+
+  test('Admin user is excluded from tracking beacons, athlete tracking sends real sets/completed counts, and logout clears tracking session keys', async ({
+    page
+  }) => {
+    const trackingPosts = [];
+    let failFirstTracking = true;
+
+    await page.route('**/api/tracking', async (route) => {
+      if (route.request().method() === 'POST') {
+        const body = route.request().postDataJSON() || {};
+        trackingPosts.push(body);
+        if (failFirstTracking && body.eventType === 'session_start') {
+          failFirstTracking = false;
+          await route.fulfill({
+            status: 503,
+            contentType: 'application/json',
+            body: JSON.stringify({ ok: false })
+          });
+          return;
+        }
+        await route.fulfill({
+          status: 200,
+          contentType: 'application/json',
+          body: JSON.stringify({ ok: true })
+        });
+        return;
+      }
+      await route.continue();
+    });
+
+    // 1. Admin session emits zero tracking beacons
+    const adminSession = createSignedAdminSession('M');
+    await page.goto('/');
+    await page.evaluate((sess) => {
+      localStorage.setItem('irontracker_auth_session', JSON.stringify(sess));
+    }, adminSession);
+    await page.reload();
+    await page.waitForTimeout(400);
+    expect(trackingPosts).toHaveLength(0);
+
+    // 2. Logout clears tracking session keys cleanly
+    await page.getByRole('button', { name: 'Abrir menu do perfil' }).click();
+    await page.getByRole('button', { name: /Sair da Conta/i }).click();
+    const sidAfterLogout = await page.evaluate(() => sessionStorage.getItem('irontracker_tracking_sid_v1'));
+    expect(sidAfterLogout).toBeNull();
+
+    // 3. Athlete login: failed first start does NOT lock out subsequent retry, and saves real sets/completed counts
+    const femaleCreds = getFemaleCredentials();
+    await loginViaUI(page, femaleCreds);
+    await expect.poll(() => trackingPosts.filter((p) => p.eventType === 'session_start').length).toBe(1);
+    const startedFlagAfter503 = await page.evaluate(() =>
+      sessionStorage.getItem('irontracker_tracking_started_v1')
+    );
+    expect(startedFlagAfter503).toBeNull();
+
+    // Save a set and complete 1 exercise, then trigger visibilitychange exit beacon
+    await selectMonth(page, 'Fevereiro');
+    await selectWorkoutTab(page, 'A');
+    const secondCard = page.locator('article').nth(1);
+    await secondCard.getByLabel('Carga (kg)').fill('35');
+    await secondCard.getByLabel('Reps').fill('12');
+    await secondCard.getByRole('button', { name: /Salvar/i }).first().click();
+    await secondCard.getByRole('button', { name: /Concluir/i }).click();
+
+    await page.evaluate(() => {
+      Object.defineProperty(document, 'visibilityState', { value: 'hidden', configurable: true });
+      document.dispatchEvent(new Event('visibilitychange'));
+    });
+
+    await expect
+      .poll(() =>
+        trackingPosts.some(
+          (p) =>
+            p.eventType === 'progress_heartbeat' &&
+            p.completedExercisesCount >= 1 &&
+            p.setsLoggedToday >= 1
+        )
+      )
+      .toBe(true);
+    const lastBeacon = trackingPosts[trackingPosts.length - 1];
+    expect(lastBeacon.completedExercisesCount).toBeGreaterThanOrEqual(1);
+    expect(lastBeacon.setsLoggedToday).toBeGreaterThanOrEqual(1);
+  });
+
+  test('App-wide UX: PENDENTES chip stays visible & resets on tab switch, Enter advances Carga to Reps, and PwaInstallModal backdrop does not close ProfileDrawer', async ({
+    page
+  }) => {
+    const creds = getFemaleCredentials();
+    await page.goto('/');
+    await loginViaUI(page, creds);
+
+    // 1. PENDENTES chip visibility & reset on workout switch
+    await page.getByRole('button', { name: 'Buscar exercício ou técnica' }).click();
+    await page.getByRole('button', { name: 'Todos Status' }).click();
+    await expect(page.getByRole('button', { name: 'Só Pendentes' })).toBeVisible();
+    await page.getByRole('button', { name: 'Buscar exercício ou técnica' }).click();
+    await expect(page.getByTestId('active-status-filter-pill')).toContainText('Filtro ativo: Só Pendentes');
+
+    await selectWorkoutTab(page, 'B');
+    await expect(page.getByTestId('active-status-filter-pill')).toHaveCount(0);
+
+    // 2. Enter on Carga focuses Reps without submitting empty reps; Enter on Reps submits
+    const card = page.locator('article').first();
+    const weightInput = card.getByLabel('Carga (kg)');
+    const repsInput = card.getByLabel('Reps');
+    await weightInput.fill('50');
+    await weightInput.press('Enter');
+    await expect(repsInput).toBeFocused();
+    await expect(card).not.toContainText('50kg');
+    await repsInput.fill('10');
+    await repsInput.press('Enter');
+    await expect(card).toContainText(/50kg\s*×\s*10/);
+
+    // 3. PwaInstallModal backdrop click closes only the modal, keeping ProfileDrawer open
+    await page.getByRole('button', { name: 'Abrir menu do perfil' }).click();
+    await page.getByRole('button', { name: /Adicionar à Tela de Início/i }).click();
+    const pwaModal = page.getByTestId('pwa-install-modal');
+    await expect(pwaModal).toBeVisible();
+
+    await pwaModal.click({ position: { x: 8, y: 8 } });
+    await expect(pwaModal).toHaveCount(0);
+    await expect(page.getByRole('dialog', { name: 'Menu do Perfil e Preferências' })).toBeVisible();
   });
 });

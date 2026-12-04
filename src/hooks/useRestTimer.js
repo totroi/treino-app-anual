@@ -165,8 +165,12 @@ export function useRestTimer() {
   // Prepara o cronômetro com o tempo do exercício SEM iniciar a contagem (ex.: ao entrar no Modo Foco antes da série)
   // Permite secs === 0 (ex.: passo 1/2 de Bi-Set / Pré-Exaustão) sem sobrescrever com 60s (R8)
   const prepareTimer = useCallback(
-    (secs, exerciseLabel = '') => {
-      if (isRunning || isAlarmRinging) return;
+    (secs, exerciseLabel = '', { force = false } = {}) => {
+      if (!force && (isRunning || isAlarmRinging)) return;
+      if (force) {
+        stopAlarm();
+        setIsRunning(false);
+      }
       const duration = secs === 0 ? 0 : Math.max(5, secs || 60);
       endTimeRef.current = null;
       setTotalSeconds(duration);
@@ -174,7 +178,7 @@ export function useRestTimer() {
       setJustFinished(false);
       if (exerciseLabel) setActiveExerciseName(exerciseLabel);
     },
-    [isRunning, isAlarmRinging]
+    [isRunning, isAlarmRinging, stopAlarm]
   );
 
   const togglePlayPause = useCallback(() => {
@@ -228,7 +232,6 @@ export function useRestTimer() {
 
   const dismissAlarm = useCallback(() => {
     stopAlarm();
-    setJustFinished(false);
   }, [stopAlarm]);
 
   const toggleSound = useCallback(() => {

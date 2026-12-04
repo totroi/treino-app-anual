@@ -78,4 +78,11 @@ export async function loginUser(username, password, rememberMe = true) {
 export function logoutUser() {
   localStorage.removeItem(SESSION_KEY);
   sessionStorage.removeItem(SESSION_KEY);
+  try {
+    sessionStorage.removeItem('irontracker_tracking_sid_v1');
+    sessionStorage.removeItem('irontracker_tracking_started_v1');
+    sessionStorage.removeItem('irontracker_tracking_last_hb_v1');
+  } catch {
+    // ignore
+  }
 }

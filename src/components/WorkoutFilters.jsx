@@ -158,7 +158,7 @@ export default function WorkoutFilters({
             }}
             aria-label="Buscar exercício ou técnica"
             className={`min-w-[44px] min-h-[44px] flex items-center justify-center rounded-xl border transition-colors flex-shrink-0 cursor-pointer ${
-              showSearch || searchQuery
+              showSearch || searchQuery || statusFilter === 'PENDENTES'
                 ? 'bg-blue-950/70 border-blue-600 text-blue-300'
                 : 'bg-zinc-950 border-zinc-800 text-zinc-300 hover:border-zinc-700'
             }`}
@@ -191,6 +191,21 @@ export default function WorkoutFilters({
               }`}
             >
               {statusFilter === 'PENDENTES' ? 'Só Pendentes' : 'Todos Status'}
+            </button>
+          </div>
+        )}
+
+        {!showSearch && !searchQuery && statusFilter === 'PENDENTES' && (
+          <div className="flex items-center gap-2 ui-fade-in">
+            <button
+              type="button"
+              data-testid="active-status-filter-pill"
+              onClick={() => onStatusFilterChange('TODOS')}
+              className="min-h-[44px] px-3 rounded-xl bg-amber-950/60 border border-amber-700 text-amber-200 text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer hover:bg-amber-900/60 transition-colors"
+              title="Toque para voltar a mostrar todos os exercícios"
+            >
+              <span>Filtro ativo: Só Pendentes</span>
+              <X className="w-3.5 h-3.5" />
             </button>
           </div>
         )}

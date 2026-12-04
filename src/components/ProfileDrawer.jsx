@@ -70,13 +70,14 @@ export default function ProfileDrawer({
     : 'Nenhum backup exportado ainda';
 
   return (
-    <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/80 backdrop-blur-sm touch-none ui-fade-in"
-      onClick={onClose}
-      role="dialog"
-      aria-modal="true"
-      aria-label="Menu do Perfil e Preferências"
-    >
+    <>
+      <div
+        className="fixed inset-0 z-50 flex items-end sm:items-center justify-center bg-black/80 backdrop-blur-sm touch-none ui-fade-in"
+        onClick={onClose}
+        role="dialog"
+        aria-modal="true"
+        aria-label="Menu do Perfil e Preferências"
+      >
       <div
         className="w-full max-w-md max-h-[88vh] bg-zinc-950 border-t sm:border border-zinc-800 rounded-t-3xl sm:rounded-2xl shadow-2xl flex flex-col overflow-hidden"
         onClick={(e) => e.stopPropagation()}
@@ -423,12 +424,13 @@ export default function ProfileDrawer({
           </div>
         </div>
       </div>
+      </div>
 
       <PwaInstallModal
         isOpen={showInstallModal}
         onClose={() => setShowInstallModal(false)}
         pwaInstall={pwaInstall}
       />
-    </div>
+    </>
   );
 }

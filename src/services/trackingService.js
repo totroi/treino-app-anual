@@ -3,7 +3,26 @@ import { getCurrentSession } from './authService';
 const SESSION_ID_KEY = 'irontracker_tracking_sid_v1';
 const SESSION_STARTED_KEY = 'irontracker_tracking_started_v1';
 const LAST_HEARTBEAT_KEY = 'irontracker_tracking_last_hb_v1';
+const LAST_KEEPALIVE_KEY = 'irontracker_tracking_last_ka_v1';
 const MIN_HEARTBEAT_MS = 5 * 60 * 1000;
+const KEEPALIVE_THROTTLE_MS = 2 * 1000;
+
+let sessionStartInFlight = false;
+
+export function clearTrackingSessionState() {
+  try {
+    sessionStorage.removeItem(SESSION_ID_KEY);
+    sessionStorage.removeItem(SESSION_STARTED_KEY);
+    sessionStorage.removeItem(LAST_HEARTBEAT_KEY);
+    sessionStorage.removeItem(LAST_KEEPALIVE_KEY);
+  } catch {
+    // ignore
+  }
+}
+
+export function isTrackingExcludedSession(session = getCurrentSession()) {
+  return String(session?.user?.role || '').trim().toLowerCase() === 'admin';
+}
 
 function getOrCreateAnonymousSessionId() {
   try {
@@ -21,17 +40,20 @@ function getOrCreateAnonymousSessionId() {
   }
 }
 
-function getAuthToken() {
+function getAuthSessionInfo() {
   const session = getCurrentSession();
-  return session?.token || null;
+  return {
+    token: session?.token || null,
+    isAdmin: isTrackingExcludedSession(session)
+  };
 }
 
 async function postTrackingBeacon(payload, { keepalive = false } = {}) {
   if (typeof navigator !== 'undefined' && navigator.onLine === false) {
     return { ok: false, skipped: true };
   }
-  const token = getAuthToken();
-  if (!token) return { ok: false, skipped: true };
+  const { token, isAdmin } = getAuthSessionInfo();
+  if (!token || isAdmin) return { ok: false, skipped: true };
 
   try {
     const res = await fetch('/api/tracking', {
@@ -44,7 +66,8 @@ async function postTrackingBeacon(payload, { keepalive = false } = {}) {
       keepalive
     });
     if (!res.ok) return { ok: false, skipped: true };
-    return await res.json().catch(() => ({ ok: true }));
+    const data = await res.json().catch(() => ({ ok: true }));
+    return data && data.ok ? data : { ok: false, skipped: true };
   } catch {
     return { ok: false, skipped: true };
   }
@@ -52,25 +75,43 @@ async function postTrackingBeacon(payload, { keepalive = false } = {}) {
 
 export async function trackSessionStart({ sexo, month, workoutKey, completedExercisesCount = 0, setsLoggedToday = 0 } = {}) {
   if (typeof window === 'undefined') return { ok: false, skipped: true };
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    return { ok: false, skipped: true };
+  }
+  const { token, isAdmin } = getAuthSessionInfo();
+  if (!token || isAdmin) return { ok: true, skipped: true };
+
   try {
-    if (sessionStorage.getItem(SESSION_STARTED_KEY) === '1') {
+    if (sessionStorage.getItem(SESSION_STARTED_KEY) === '1' || sessionStartInFlight) {
       return { ok: false, skipped: true };
     }
-    sessionStorage.setItem(SESSION_STARTED_KEY, '1');
-    sessionStorage.setItem(LAST_HEARTBEAT_KEY, String(Date.now()));
   } catch {
     // ignore
   }
 
-  return postTrackingBeacon({
-    sessionId: getOrCreateAnonymousSessionId(),
-    eventType: 'session_start',
-    sexo: sexo || 'M',
-    month: month || '',
-    workoutKey: workoutKey || '',
-    completedExercisesCount,
-    setsLoggedToday
-  });
+  sessionStartInFlight = true;
+  try {
+    const result = await postTrackingBeacon({
+      sessionId: getOrCreateAnonymousSessionId(),
+      eventType: 'session_start',
+      sexo: sexo || 'M',
+      month: month || '',
+      workoutKey: workoutKey || '',
+      completedExercisesCount,
+      setsLoggedToday
+    });
+    if (result?.ok) {
+      try {
+        sessionStorage.setItem(SESSION_STARTED_KEY, '1');
+        sessionStorage.setItem(LAST_HEARTBEAT_KEY, String(Date.now()));
+      } catch {
+        // ignore
+      }
+    }
+    return result;
+  } finally {
+    sessionStartInFlight = false;
+  }
 }
 
 export async function trackProgressHeartbeat(
@@ -78,22 +119,28 @@ export async function trackProgressHeartbeat(
   { force = false, keepalive = false } = {}
 ) {
   if (typeof window === 'undefined') return { ok: false, skipped: true };
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    return { ok: false, skipped: true };
+  }
+  const { token, isAdmin } = getAuthSessionInfo();
+  if (!token || isAdmin) return { ok: true, skipped: true };
+
   const now = Date.now();
+  const minWindow = keepalive ? KEEPALIVE_THROTTLE_MS : force ? 60_000 : MIN_HEARTBEAT_MS;
+  const throttleKey = keepalive ? LAST_KEEPALIVE_KEY : LAST_HEARTBEAT_KEY;
   try {
-    const last = Number(sessionStorage.getItem(LAST_HEARTBEAT_KEY) || 0);
-    if (!force && now - last < MIN_HEARTBEAT_MS) {
+    const last = Number(sessionStorage.getItem(throttleKey) || 0);
+    if (now - last < minWindow) {
       return { ok: false, skipped: true };
     }
-    // Mesmo em visibilitychange, respeita throttle mínimo de 60s para poupar cota
-    if (force && now - last < 60_000) {
-      return { ok: false, skipped: true };
+    if (keepalive) {
+      sessionStorage.setItem(LAST_KEEPALIVE_KEY, String(now));
     }
-    sessionStorage.setItem(LAST_HEARTBEAT_KEY, String(now));
   } catch {
     // ignore
   }
 
-  return postTrackingBeacon(
+  const result = await postTrackingBeacon(
     {
       sessionId: getOrCreateAnonymousSessionId(),
       eventType: 'progress_heartbeat',
@@ -105,10 +152,19 @@ export async function trackProgressHeartbeat(
     },
     { keepalive }
   );
+
+  if (result?.ok) {
+    try {
+      sessionStorage.setItem(LAST_HEARTBEAT_KEY, String(Date.now()));
+    } catch {
+      // ignore
+    }
+  }
+  return result;
 }
 
 export async function fetchAdminTrackingStats() {
-  const token = getAuthToken();
+  const token = getCurrentSession()?.token || '';
   if (!token) {
     return { ok: false, status: 401, error: 'Sessão inválida. Faça login novamente.' };
   }

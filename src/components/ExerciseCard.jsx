@@ -9,7 +9,8 @@ import {
   HelpCircle,
   ChevronDown,
   ChevronUp,
-  ArrowRight
+  ArrowRight,
+  ArrowLeft
 } from 'lucide-react';
 import {
   isOptionalExercise,
@@ -293,21 +294,38 @@ export default function ExerciseCard({
               <ArrowRight className="w-4 h-4" />
             </button>
           ) : restSeconds > 0 ? (
-            onTriggerTimer && (
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  unlockTimerAudio();
-                  onTriggerTimer(restSeconds, data, displayTitle);
-                }}
-                className="min-h-[44px] px-3.5 py-2 flex items-center justify-center gap-1.5 rounded-xl bg-blue-950/80 hover:bg-blue-900 border border-blue-700/70 text-blue-200 hover:text-white text-xs font-extrabold flex-shrink-0 transition-colors cursor-pointer"
-                title={`Iniciar cronômetro de ${restSeconds}s`}
-              >
-                <Timer className="w-4 h-4" />
-                <span>Iniciar {restSeconds}s</span>
-              </button>
-            )
+            <div className="flex items-center gap-1.5 flex-shrink-0">
+              {pairMeta?.step === 2 && pairMeta.onJumpToPartner && (
+                <button
+                  type="button"
+                  data-testid="card-back-to-first"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    pairMeta.onJumpToPartner();
+                  }}
+                  className="min-h-[44px] px-2.5 py-2 flex items-center justify-center gap-1 rounded-xl bg-zinc-900 hover:bg-zinc-800 border border-zinc-700/80 text-amber-300 text-xs font-bold flex-shrink-0 transition-colors cursor-pointer"
+                  title={`Voltar para 1/2: ${pairMeta.partnerName}`}
+                >
+                  <ArrowLeft className="w-3.5 h-3.5" />
+                  <span>Voltar p/ 1/2</span>
+                </button>
+              )}
+              {onTriggerTimer && (
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    unlockTimerAudio();
+                    onTriggerTimer(restSeconds, data, displayTitle);
+                  }}
+                  className="min-h-[44px] px-3.5 py-2 flex items-center justify-center gap-1.5 rounded-xl bg-blue-950/80 hover:bg-blue-900 border border-blue-700/70 text-blue-200 hover:text-white text-xs font-extrabold flex-shrink-0 transition-colors cursor-pointer"
+                  title={`Iniciar cronômetro de ${restSeconds}s`}
+                >
+                  <Timer className="w-4 h-4" />
+                  <span>Iniciar {restSeconds}s</span>
+                </button>
+              )}
+            </div>
           ) : (
             <span className="min-h-[36px] px-2.5 py-1.5 flex items-center justify-center rounded-xl bg-amber-950/50 border border-amber-800/60 text-amber-300 text-xs font-bold flex-shrink-0">
               Transição 0s

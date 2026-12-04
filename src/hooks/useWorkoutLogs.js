@@ -321,6 +321,8 @@ export function useWorkoutLogs(username, selectedMonth, selectedWorkout) {
   // Reinicia apenas o status do Treino atual (reabre cards e zera contador da sessão, sem apagar histórico)
   const resetCurrentWorkoutStatus = useCallback(() => {
     const nowIso = new Date().toISOString();
+    const todayLocal = getLocalDateKey(new Date());
+    const histKey = `${todayLocal}::${currentScopeKey}`;
     setSessionV3((prev) => ({
       ...prev,
       version: 3,
@@ -332,7 +334,18 @@ export function useWorkoutLogs(username, selectedMonth, selectedWorkout) {
       sessionStartedAtByScope: {
         ...(prev.sessionStartedAtByScope || {}),
         [currentScopeKey]: nowIso
-      }
+      },
+      ...(prev.sessionHistory?.[histKey]
+        ? {
+            sessionHistory: {
+              ...prev.sessionHistory,
+              [histKey]: {
+                ...prev.sessionHistory[histKey],
+                exercisesCount: 0
+              }
+            }
+          }
+        : {})
     }));
   }, [currentScopeKey]);
 
@@ -341,13 +354,19 @@ export function useWorkoutLogs(username, selectedMonth, selectedWorkout) {
     (monthOverride = null) => {
       const targetMonth = monthOverride || selectedMonth;
       const nowIso = new Date().toISOString();
+      const todayLocal = getLocalDateKey(new Date());
       setSessionV3((prev) => {
         const nextCompleted = { ...(prev.completedByScope || {}) };
         const nextStartedAt = { ...(prev.sessionStartedAtByScope || {}) };
+        const nextHistory = { ...(prev.sessionHistory || {}) };
         ['A', 'B', 'C'].forEach((w) => {
           const scopeKey = makeSessionScopeKey(targetMonth, w);
           nextCompleted[scopeKey] = [];
           nextStartedAt[scopeKey] = nowIso;
+          const histKey = `${todayLocal}::${scopeKey}`;
+          if (nextHistory[histKey]) {
+            nextHistory[histKey] = { ...nextHistory[histKey], exercisesCount: 0 };
+          }
         });
 
         return {
@@ -355,7 +374,8 @@ export function useWorkoutLogs(username, selectedMonth, selectedWorkout) {
           version: 3,
           activeWeekKey: getLocalIsoWeekKey(),
           completedByScope: nextCompleted,
-          sessionStartedAtByScope: nextStartedAt
+          sessionStartedAtByScope: nextStartedAt,
+          sessionHistory: nextHistory
         };
       });
     },
@@ -593,6 +613,32 @@ export function useWorkoutLogs(username, selectedMonth, selectedWorkout) {
     };
   }, [workoutLogs, sessionV3]);
 
+  const dailyActivity = useMemo(() => {
+    const todayKey = getLocalDateKey(new Date());
+    let setsToday = 0;
+    Object.values(workoutLogs).forEach((entries) => {
+      if (!Array.isArray(entries)) return;
+      entries.forEach((item) => {
+        const itemDate = new Date(item.date);
+        if (!Number.isNaN(itemDate.getTime()) && getLocalDateKey(itemDate) === todayKey) {
+          setsToday += 1;
+        }
+      });
+    });
+
+    let completedToday = 0;
+    Object.entries(sessionV3.sessionHistory || {}).forEach(([histKey, entry]) => {
+      if (histKey.startsWith(`${todayKey}::`)) {
+        completedToday += Number(entry?.exercisesCount || 0);
+      }
+    });
+
+    return {
+      setsLoggedToday: setsToday,
+      completedExercisesTodayCount: completedToday
+    };
+  }, [workoutLogs, sessionV3.sessionHistory]);
+
   return {
     workoutLogs,
     sessionV3,
@@ -602,6 +648,8 @@ export function useWorkoutLogs(username, selectedMonth, selectedWorkout) {
     getCompletedForScope,
     hasAnyWeekProgressForMonth,
     getTodaySetsCount,
+    setsLoggedToday: dailyActivity.setsLoggedToday,
+    completedExercisesTodayCount: dailyActivity.completedExercisesTodayCount,
     logSet,
     toggleComplete,
     deleteLog,
